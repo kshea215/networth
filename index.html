@@ -453,7 +453,7 @@ details.history[open] summary::after { content: "Hide"; }
 }
 @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
 @keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
-.sheet-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; margin: -18px -18px 14px; padding: 18px 18px 10px; position: sticky; top: 0; z-index: 2; background: var(--surface); }
 .sheet-top h2 { margin: 0; font-size: 19px; }
 .text-btn { border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 16px; padding: 6px 2px; }
 .step-meta { color: var(--muted); font-size: 14px; font-weight: 600; margin: 0 0 4px; }
@@ -1794,16 +1794,23 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     exBar(ctx, P, y, inner, 14, d.sections.map(sec => ({ amount: sec.total, color: sec.color }))); y += 14 + 30;
 
     const blocks = d.sections.filter(sec => sec.rows.length).map(sec => ({ color: sec.color, title: sec.name, total: exMoney(sec.total, 2), rows: sec.rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) })) }));
+    const jb = [];
     const money = rows => rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) }));
     const split = (k, v) => d.view === "household" ? [{ t: "calc", name: "Kyle pays", amount: exMoney(k, 2) }, { t: "calc", name: "Victoria pays", amount: exMoney(v, 2) }] : [];
     if (d.joint.has) {
       const tot = d.view === "household" ? d.joint.k + d.joint.v : d.view === "kyle" ? d.joint.k : d.joint.v;
-      blocks.push({ color: "#8E8E93", title: "Into the joint account each month", total: exMoney(tot, 2), rows: [...money(d.joint.rows), ...split(d.joint.k, d.joint.v)] });
+      jb.push({ color: "#8E8E93", title: "Into the joint account each month", total: exMoney(tot, 2), rows: [...money(d.joint.rows), ...split(d.joint.k, d.joint.v)] });
     }
     if (d.jointDeferred.has) {
-      blocks.push({ color: "#8E8E93", title: "Joint deferred transfer", total: exMoney(d.jointDeferred.total, 2), rows: [...money(d.jointDeferred.rows), ...split(d.jointDeferred.k, d.jointDeferred.v)] });
+      jb.push({ color: "#8E8E93", title: "Joint deferred transfer", total: exMoney(d.jointDeferred.total, 2), rows: [...money(d.jointDeferred.rows), ...split(d.jointDeferred.k, d.jointDeferred.v)] });
     }
     y = exColumns(ctx, blocks, P, y, inner, 32);
+    if (jb.length) {                                     // joint account + joint deferred: their own boxed section
+      const top = y + 8, pad = 18;
+      const end = exColumns(ctx, jb, P + pad, top + pad, inner - pad * 2, 28);
+      exRR(ctx, P, top, inner, end - top + 4, 18); ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1; ctx.stroke();
+      y = end + 4 + 8;
+    }
     return exFooter(ctx, W, P, y, exLong(todayISO()));
   }
 
