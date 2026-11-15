@@ -1794,9 +1794,14 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     exBar(ctx, P, y, inner, 14, d.sections.map(sec => ({ amount: sec.total, color: sec.color }))); y += 14 + 30;
 
     const blocks = d.sections.filter(sec => sec.rows.length).map(sec => ({ color: sec.color, title: sec.name, total: exMoney(sec.total, 2), rows: sec.rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) })) }));
+    const money = rows => rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) }));
+    const split = (k, v) => d.view === "household" ? [{ t: "calc", name: "Kyle pays", amount: exMoney(k, 2) }, { t: "calc", name: "Victoria pays", amount: exMoney(v, 2) }] : [];
     if (d.joint.has) {
-      const cells = d.view === "household" ? [["Kyle", d.joint.k], ["Victoria", d.joint.v], ["Total", d.joint.k + d.joint.v]] : d.view === "kyle" ? [["Kyle", d.joint.k]] : [["Victoria", d.joint.v]];
-      blocks.push({ card: { title: "INTO THE JOINT ACCOUNT EACH MONTH", cells } });
+      const tot = d.view === "household" ? d.joint.k + d.joint.v : d.view === "kyle" ? d.joint.k : d.joint.v;
+      blocks.push({ color: "#8E8E93", title: "Into the joint account each month", total: exMoney(tot, 2), rows: [...money(d.joint.rows), ...split(d.joint.k, d.joint.v)] });
+    }
+    if (d.jointDeferred.has) {
+      blocks.push({ color: "#8E8E93", title: "Joint deferred transfer", total: exMoney(d.jointDeferred.total, 2), rows: [...money(d.jointDeferred.rows), ...split(d.jointDeferred.k, d.jointDeferred.v)] });
     }
     y = exColumns(ctx, blocks, P, y, inner, 32);
     return exFooter(ctx, W, P, y, exLong(todayISO()));
@@ -2264,10 +2269,26 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
           top.forEach(r => { rows.push({ t: r.t, name: r.name, amount: r.amount }); if (r.kids) r.kids.sort((a, b) => b.amount - a.amount).forEach(k => rows.push(k)); });
           return { id: sec.id, name: sec.name, color: sec.color, total: list.reduce((t, i) => t + amt(i), 0), rows };
         });
-        const budgeted = sections.reduce((t, x) => t + x.total, 0), joint = live.filter(i => i.joint);
+        const budgeted = sections.reduce((t, x) => t + x.total, 0), joint = live.filter(i => i.joint && i.source !== "deferred-joint");
+        // each joint-account bill, groups opened up, biggest first
+        const jg = new Map(), jtop = [];
+        joint.forEach(i => {
+          if (i.group) {
+            if (!jg.has(i.group)) { const g = { t: "group", name: i.group, amount: 0, kids: [] }; jg.set(i.group, g); jtop.push(g); }
+            const g = jg.get(i.group); g.amount += amt(i); g.kids.push({ t: "child", name: i.name, amount: amt(i) });
+          } else jtop.push({ t: "row", name: i.name, amount: amt(i) });
+        });
+        jtop.sort((a, b) => b.amount - a.amount);
+        const jrows = [];
+        jtop.forEach(r => { jrows.push({ t: r.t, name: r.name, amount: r.amount }); if (r.kids) r.kids.sort((a, b) => b.amount - a.amount).forEach(k => jrows.push(k)); });
+        // the joint deferred transfer: each joint fund's monthly amount, scaled to the view
+        const f = v === "household" ? 1 : v === "kyle" ? share() : 1 - share();
+        const jd = funds.filter(x => x.person === "joint" && fundMonthly(x) > 0.004).map(x => ({ t: "row", name: x.name, amount: fundMonthly(x) * f })).sort((a, b) => b.amount - a.amount);
         return { view: v, viewName: VIEWS.find(x => x[0] === v)[1], takeHome: inc, budgeted, remaining: Math.round((inc - budgeted) * 100) / 100,
           rate: inc ? sections.find(x => x.id === "savings").total / inc : 0, sections,
-          joint: { has: joint.length > 0, k: joint.reduce((t, i) => t + kyleAmt(i), 0), v: joint.reduce((t, i) => t + i.victoria, 0) } };
+          joint: { has: joint.length > 0, k: joint.reduce((t, i) => t + kyleAmt(i), 0), v: joint.reduce((t, i) => t + i.victoria, 0), rows: jrows },
+          jointDeferred: { has: jd.length > 0, rows: jd, total: jd.reduce((t, r) => t + r.amount, 0),
+            k: jd.reduce((t, r) => t + r.amount, 0) * (v === "household" ? share() : v === "kyle" ? 1 : 0), v: jd.reduce((t, r) => t + r.amount, 0) * (v === "household" ? 1 - share() : v === "kyle" ? 0 : 1) } };
       } finally { view = keep; }
     },
     shareFor: (kyleNet, ins, perMonth, vicNet) => { const k = kyleNet + ins * perMonth, t = k + vicNet; return t > 0 ? k / t : 0.5; },
