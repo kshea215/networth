@@ -2227,7 +2227,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   ];
   const VIEWS = [["household", "Household"], ["kyle", "Kyle"], ["victoria", "Victoria"]];
   const DEFAULT_SETTINGS = { kyle_gross: 0, victoria_gross: 0, kyle_net: 0, victoria_net: 0, kyle_own_insurance: 50, paychecks_per_month: 2,
-    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0, deferred_sync_v1: 0 };
+    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0, deferred_sync_v1: 0, roof_head_start_v1: 0 };
   let items = [], settings = { ...DEFAULT_SETTINGS };
   let funds = [], pets = [], gifts = [];
   let etag = { items: null, settings: null, funds: null, pets: null, gifts: null }, loaded = false, loading = false, ready = !!window.__nwReady;
@@ -2249,15 +2249,17 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const k = fundSort.key, v = r => k === "monthly" ? r.m : k === "need" ? r.need : k === "due" ? (r.due ? r.due.getTime() : Infinity) : String(r.name).toLowerCase();
     return rows.sort((a, b) => { const x = v(a), y = v(b); const c = typeof x === "string" ? x.localeCompare(y) : (x === y ? 0 : x < y ? -1 : 1); return (c * fundSort.dir) || String(a.name).localeCompare(String(b.name)); });
   };
+  // What a fund should have right now: anything put in up front (a head start) plus the schedule, never more than it needs
+  const fundTarget = f => Math.min(f.amount, (f.head || 0) + fundScheduled(f));
   // Kyle's funds are paid out of the real Deferred Savings account: each shows what its schedule says it should have by now.
   // If the balance is short of the schedule total, every fund is scaled down evenly; if there's extra, it's reported as left over.
   // Victoria's and the joint funds just show the schedule.
   function fundStats(who = "kyle") {
     const mine = funds.filter(f => f.person === who);
-    const fully = mine.reduce((t, f) => t + fundScheduled(f), 0);
+    const fully = mine.reduce((t, f) => t + fundTarget(f), 0);
     const bal = who !== "victoria" && window.NWUI.deferredBalance ? window.NWUI.deferredBalance(who) : null;   // Victoria's funds have no account here: schedule only
     const ratio = bal != null && fully > 0 ? Math.min(1, bal / fully) : 1;      // never above schedule: extra cash shows up as left over instead of pre-funding things
-    const have = f => Math.max(0, Math.min(f.amount, fundScheduled(f) * ratio));
+    const have = f => Math.max(0, Math.min(f.amount, fundTarget(f) * ratio));
     return { bal, fully, ratio, have, left: bal != null ? bal - fully : null };   // positive = surplus to move out, negative = short
   }
   function fundSummary(list, st, who) {
@@ -2405,6 +2407,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (migrateWirelessSplit()) needsSave = true;
     if (migrateMortgageGroup()) needsSave = true;
     if (migrateDeferredSync()) needsSave = true;
+    if (migrateRoofHead()) needsSave = true;
     derive();
     baseline = takeBaseline();          // what's loaded isn't a "change"; only edits from here on are logged
     loaded = true;
@@ -2429,7 +2432,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const a = api();
     funds = fuText ? a.parseCSV(fuText).map(r => ({ id: r.id, name: r.name, category: r.category || "",
       person: ["kyle", "victoria", "joint"].includes(r.person) ? r.person : "joint", started: r.started || "",
-      amount: num(r.amount), years: parseFloat(r.years) || 0 })).filter(x => x.id && x.name) : [];
+      amount: num(r.amount), years: parseFloat(r.years) || 0, head: num(r.head_start) })).filter(x => x.id && x.name) : [];
     pets = peText ? a.parseCSV(peText).map(r => ({ id: r.id, product: r.product, pet: r.pet || "", category: r.category || "",
       months: parseFloat(r.months) || 0, cost: num(r.cost) })).filter(x => x.id && x.product) : [];
     gifts = giText ? a.parseCSV(giText).map(r => ({ id: r.id, name: r.name, christmas: num(r.christmas), birthday: num(r.birthday),
@@ -2437,8 +2440,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   }
 
   const DETAIL_FILES = {
-    funds: () => api().toCSV(["id", "name", "category", "person", "started", "amount", "years"],
-      funds.map(f => [f.id, f.name, f.category, f.person, f.started, f.amount.toFixed(2), String(f.years)])),
+    funds: () => api().toCSV(["id", "name", "category", "person", "started", "amount", "years", "head_start"],
+      funds.map(f => [f.id, f.name, f.category, f.person, f.started, f.amount.toFixed(2), String(f.years), (f.head || 0).toFixed(2)])),
     pets: () => api().toCSV(["id", "product", "pet", "category", "months", "cost"],
       pets.map(x => [x.id, x.product, x.pet, x.category, String(x.months), x.cost.toFixed(2)])),
     gifts: () => api().toCSV(["id", "name", "christmas", "birthday", "birthday_date", "special", "special_date", "bought"],
@@ -2516,6 +2519,15 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       f.started = started; if (amount) f.amount = amount; if (years) f.years = years;
       fundsDirty = true;
     });
+    return true;
+  }
+
+  // One time: $5,000 went into Joint Deferred up front to jump-start the roof fund
+  function migrateRoofHead() {
+    if (settings.roof_head_start_v1 || !funds.length) return false;
+    settings.roof_head_start_v1 = 1;
+    const f = funds.find(x => x.person === "joint" && /^roof$/i.test(String(x.name).trim()));
+    if (f && !(f.head > 0)) { f.head = 5000; fundsDirty = true; }
     return true;
   }
 
@@ -2846,7 +2858,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function childDesc(type, o) {
     if (type === "fund") {
       const due = addMonths(o.started, o.years * 12);
-      return [o.category, `${fmt0.format(o.amount)} every ${o.years} ${o.years === 1 ? "year" : "years"}`, due ? `Due ${longDate(due)}` : ""].filter(Boolean).join(". ");
+      return [o.category, `${fmt0.format(o.amount)} every ${o.years} ${o.years === 1 ? "year" : "years"}`, o.head > 0 ? `${fmt0.format(o.head)} saved up front` : "", due ? `Due ${longDate(due)}` : ""].filter(Boolean).join(". ");
     }
     if (type === "pet") return [o.pet, o.category, `${fmt.format(o.cost)} every ${o.months} ${o.months === 1 ? "month" : "months"}`].filter(Boolean).join(". ");
     const d = iso => (iso ? new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
@@ -2875,7 +2887,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (!open) return html;
     const money = v => (v ? v.toFixed(2) : "");
     const f = (k, label, v, isMoney = true) => `<label class="b-q"><span>${label}</span><input data-c="${k}" value="${isMoney ? money(v) : (v || "")}" inputmode="decimal" placeholder="0" autocomplete="off"></label>`;
-    const fields = type === "fund" ? [f("amount", "Amount needed", o.amount), f("years", "Every (years)", o.years, false)]
+    const fields = type === "fund" ? [f("amount", "Amount needed", o.amount), f("years", "Every (years)", o.years, false), f("head", "Saved up front", o.head)]
       : type === "pet" ? [f("cost", "Cost", o.cost), f("months", "Lasts (months)", o.months, false)]
       : [f("christmas", "Christmas", o.christmas), f("birthday", "Birthday", o.birthday), f("special", "Special", o.special)];
     const occHtml = type !== "gift" ? "" : (() => {
@@ -3367,7 +3379,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
 
   function openFund(id, defaultPerson) {
     const a = api(), esc = a.esc;
-    const f = id ? funds.find(x => x.id === id) : { name: "", category: "", person: ["kyle", "victoria", "joint"].includes(defaultPerson) ? defaultPerson : "joint", started: "", amount: 0, years: 1 };
+    const f = id ? funds.find(x => x.id === id) : { name: "", category: "", person: ["kyle", "victoria", "joint"].includes(defaultPerson) ? defaultPerson : "joint", started: "", amount: 0, years: 1, head: 0 };
     let person = f.person;
     const cats = [...new Set(funds.map(x => x.category).filter(Boolean))];
     a.openSheet(sheetShell(id ? "Edit fund" : "New fund", `
@@ -3378,6 +3390,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         ${[["kyle", "Kyle"], ["victoria", "Victoria"], ["joint", "Joint"]].map(([k, n]) => `<button data-fp="${k}" aria-pressed="${person === k}">${n}</button>`).join("")}</div></div>
       ${field("fa", "Amount needed", f.amount ? f.amount.toFixed(2) : "", "decimal")}
       ${field("fy", "Every how many years", f.years ? String(f.years) : "", "decimal")}
+      ${field("fh", "Saved up front (a head start, counts right away)", f.head ? f.head.toFixed(2) : "", "decimal")}
       <div class="field"><label for="fs">Started saving</label><input id="fs" type="date" value="${f.started}"></div>`, id));
     const $s = document.getElementById("sheet");
     $s.querySelectorAll("[data-fp]").forEach(b => b.onclick = () => {
@@ -3386,7 +3399,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     });
     finishDetail("funds", () => {
       const name = val("fn").trim(); if (!name) { a.toast("Give it a name"); return false; }
-      const next = { name, category: val("fc").trim(), person, amount: num(val("fa")), years: parseFloat(val("fy")) || 0, started: val("fs") };
+      const next = { name, category: val("fc").trim(), person, amount: num(val("fa")), years: parseFloat(val("fy")) || 0, head: num(val("fh")), started: val("fs") };
       if (id) Object.assign(f, next); else funds.push({ id: newId(), ...next });
     }, () => { funds = funds.filter(x => x.id !== id); }, () => {
       const amt = num(val("fa")), yrs = parseFloat(val("fy")) || 0;
