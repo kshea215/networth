@@ -546,6 +546,7 @@ details.history[open] summary::after { content: "Hide"; }
 <div id="scroller">
 <main id="app"><p class="loading">Loading…</p></main>
 <main id="budgetApp" hidden><p class="loading">Loading…</p></main>
+<main id="homeApp" hidden><p class="loading">Loading…</p></main>
 <main id="billsApp" hidden><p class="loading">Loading…</p></main>
 <main id="settingsApp" hidden><p class="loading">Loading…</p></main>
 </div>
@@ -558,6 +559,10 @@ details.history[open] summary::after { content: "Hide"; }
   <button data-tab="budget" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><path d="M8 14h3"/><path d="M8 17h6"/></svg>
     <span>Budget</span>
+  </button>
+  <button data-tab="home" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+    <span>Home</span>
   </button>
   <button data-tab="bills" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg>
@@ -577,6 +582,10 @@ details.history[open] summary::after { content: "Hide"; }
   <button data-tab="budget" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><path d="M8 14h3"/><path d="M8 17h6"/></svg>
     <span>Budget</span>
+  </button>
+  <button data-tab="home" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>
+    <span>Home</span>
   </button>
   <button data-tab="bills" aria-pressed="false">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg>
@@ -2328,7 +2337,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   // Budget lines that add up from a detailed list
   const autoSource = name => ({ "deferred savings": "deferred", "joint deferred": "deferred-joint", "pets": "pets", "gift savings": "gifts", "mortgage/rent": "mortgage", "principal & interest": "mortgage" })[String(name).trim().toLowerCase()] || "";
   let view = WL_PREF.get("budgetView", "household"), openGroups = new Set(), openId = null, chain = Promise.resolve();
-  const $bills = document.getElementById("billsApp");
+  const $bills = document.getElementById("billsApp"), $home = document.getElementById("homeApp");
   let billsView = WL_PREF.get("billsView", "household");
   let jointOpen = false;
   let log = [], baseline = { items: new Map(), settings: {} }, changeNote = "", logOpen = false, logShown = 40;
@@ -2350,15 +2359,17 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     $nw.hidden = tab !== "nw";
     $b.hidden = tab !== "budget";
     $bills.hidden = tab !== "bills";
+    $home.hidden = tab !== "home";
     document.getElementById("settingsApp").hidden = tab !== "settings";
-    if ((tab === "budget" || tab === "bills") && ready && !loaded && !loading) load();
+    if ((tab === "budget" || tab === "bills" || tab === "home") && ready && !loaded && !loading) load();
     if (tab === "bills") renderBills();
+    if (tab === "home") renderHome();
     if (tab === "settings" && window.SETTINGS) window.SETTINGS.render();
     document.getElementById("scroller").scrollTo(0, 0);
   });
   window.addEventListener("nw-ready", () => {
     ready = true;
-    if ((!$b.hidden || !$bills.hidden || !document.getElementById("settingsApp").hidden) && !loaded && !loading) load();
+    if ((!$b.hidden || !$bills.hidden || !$home.hidden || !document.getElementById("settingsApp").hidden) && !loaded && !loading) load();
   });
   window.BUDGET = {
     async ensure() {
@@ -2716,6 +2727,45 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     $bills.querySelectorAll("[data-prename]").forEach(b => b.onclick = e => { e.stopPropagation(); openRenameWay(b.dataset.prename); });
   }
 
+  // ---------- Home tab: everything for keeping the house running, in one place ----------
+  const HOME_CAT = "Home Maintenance";
+  function renderHome() {
+    if (!loaded || !$home) return;
+    const esc = api().esc, hf = funds.filter(f => f.category === HOME_CAT && f.amount > 0), sts = {};
+    const stFor = p => sts[p] || (sts[p] = fundStats(p));
+    const mk = f => ({ obj: f, name: f.name, m: fundMonthly(f), have: stFor(f.person).have(f), need: f.amount, due: fundDue(f) });
+    const routine = hf.filter(f => f.years <= 1).map(mk), reserves = hf.filter(f => f.years > 1).map(mk);
+    const sum = (l, k) => l.reduce((t, r) => t + r[k], 0);
+    const monthly = sum(routine, "m") + sum(reserves, "m"), saved = sum(routine, "have") + sum(reserves, "have"), need = sum(routine, "need") + sum(reserves, "need");
+    const kShare = monthly * share();
+    const group = (title, color, rows, note) => !rows.length ? "" : `<section class="group"><div class="group-head"><h2><i class="dot" style="background:${color}"></i>${title} <span class="b-sub">${rows.length}</span></h2>
+        <span class="num">${fmt.format(sum(rows, "m"))}<span class="b-sub">/mo</span></span></div>
+        <p class="paste-note" style="margin:0 0 6px">${note}</p>${sortFundRows(rows).map(r => childRow("fund", r)).join("")}</section>`;
+    const jointList = funds.filter(f => f.person === "joint");
+    $home.innerHTML = `<div class="cols">
+      <div class="stickyhead">
+        <section class="hero">
+          <p class="hero-label">Home maintenance per month</p>
+          <p class="hero-total num">${fmt0.format(monthly)}</p><p class="hero-change" style="color:var(--muted)">${hf.length} fund${hf.length === 1 ? "" : "s"} · ${fmt0.format(saved)} of ${fmt0.format(need)} set aside</p>
+        </section>
+      </div>
+      <div class="col col-a">
+        <section class="alloc"><p class="card-title">Who pays</p>
+          <div class="joint-line"><span>Kyle</span><span class="num">${fmt.format(kShare)}</span></div>
+          <div class="joint-line"><span>Victoria</span><span class="num">${fmt.format(monthly - kShare)}</span></div>
+          <div class="joint-line"><span>Total</span><span class="num">${fmt.format(monthly)}</span></div>
+          <p class="paste-note">These are all part of the Joint Deferred transfer, split by take-home pay.</p></section>
+        <section class="alloc"><p class="card-title">Joint Deferred account</p><div class="gift-summary" style="margin:0">${fundSummary(jointList, stFor("joint"), "joint")}</div></section>
+        <p class="paste-note">Tap a fund to change it. Restart Fund after you pay for something to start saving for it again.</p>
+      </div><div class="col col-b">
+        <div class="fund-sort" role="group" aria-label="Sort funds"><span class="b-sub">Sort</span>${FUND_SORTS.map(([k, n]) => `<button class="chip" data-fsort="${k}" aria-pressed="${fundSort.key === k}">${n}${fundSort.key === k ? (fundSort.dir < 0 ? " ↓" : " ↑") : ""}</button>`).join("")}</div>
+        ${group("Routine Upkeep", "#34C759", routine, "Yearly costs that keep things running.")}
+        ${group("Replacement Reserves", "#FF9F0A", reserves, "Saved up for when something wears out.")}
+        <div class="b-row child add-row" data-add="fund" data-person="joint" data-cat="${HOME_CAT}" role="button" tabindex="0"><div class="b-name">+ Add Fund</div></div>
+      </div></div>`;
+    bindRows($home);
+  }
+
   // Pick how one bill is paid: an existing way, a new one, or none
   function openPaidWith(id) {
     const it = items.find(x => x.id === id);
@@ -2969,10 +3019,45 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     </div>`;
   }
 
+  // Row behaviour shared by the Budget tab and the Home tab: expand, save, sort, restart, more, add
+  function bindRows(root) {
+    root.querySelectorAll("[data-toggle]").forEach(r => {
+      const t = () => {
+        const key = r.dataset.toggle, opening = openId !== key;
+        window.NWUI.anchorRender(r, () => { openId = opening ? key : null; render(); }, () => [...root.querySelectorAll("[data-toggle]")].find(x => x.dataset.toggle === key), opening ? `[data-detail="${key}"], [data-cdetail="${key}"]` : null);
+      };
+      r.onclick = t; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t(); } };
+    });
+    root.querySelectorAll("[data-csave]").forEach(btn => btn.onclick = () => childSave(btn.dataset.csave));
+    root.querySelectorAll("[data-fsort]").forEach(btn => btn.onclick = () => {
+      const k = btn.dataset.fsort, def = FUND_SORTS.find(x => x[0] === k)[2];
+      fundSort = fundSort.key === k ? { key: k, dir: -fundSort.dir } : { key: k, dir: def };
+      try { localStorage.setItem("wl2:fundsort", JSON.stringify(fundSort)); } catch (e) {}
+      render();
+    });
+    root.querySelectorAll("[data-crestart]").forEach(btn => btn.onclick = async () => {
+      const f = funds.find(x => x.id === btn.dataset.crestart.split(":")[1]);
+      if (!f || !confirm(`Restart ${f.name} from today? What’s set aside for it goes back to $0.`)) return;
+      f.started = window.NWUI.todayISO(); changeNote = "List item changed"; derive(); render(); await save(["funds"]);
+    });
+    root.querySelectorAll("[data-cmore]").forEach(btn => btn.onclick = () => {
+      const [type, id] = btn.dataset.cmore.split(":");
+      type === "fund" ? openFund(id) : type === "pet" ? openPet(id) : openGift(id);
+    });
+    root.querySelectorAll("[data-c]").forEach(inp => {
+      inp.onfocus = () => inp.select();
+      inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); childSave(inp.closest("[data-cdetail]").dataset.cdetail); } };
+    });
+    root.querySelectorAll("[data-add]").forEach(r => r.onclick = () => {
+      const t = r.dataset.add;
+      t === "fund" ? openFund(null, r.dataset.person, r.dataset.cat) : t === "pet" ? openPet(null) : openGift(null);
+    });
+  }
+
   async function childSave(key) {
     const [type, id] = key.split(":");
     const list = type === "fund" ? funds : type === "pet" ? pets : gifts;
-    const o = list.find(x => x.id === id), panel = $b.querySelector(`[data-cdetail="${key}"]`);
+    const o = list.find(x => x.id === id), panel = (!$home.hidden ? $home : $b).querySelector(`[data-cdetail="${key}"]`);
     if (!o || !panel) return;
     let changed = false;
     panel.querySelectorAll("[data-c]").forEach(inp => {
@@ -3208,38 +3293,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       };
       r.onclick = t; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t(); } };
     });
-    $b.querySelectorAll("[data-toggle]").forEach(r => {
-      const t = () => {
-        const key = r.dataset.toggle, opening = openId !== key;
-        window.NWUI.anchorRender(r, () => { openId = opening ? key : null; render(); }, () => [...$b.querySelectorAll("[data-toggle]")].find(x => x.dataset.toggle === key), opening ? `[data-detail="${key}"], [data-cdetail="${key}"]` : null);
-      };
-      r.onclick = t; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t(); } };
-    });
     $b.querySelectorAll("[data-qsave]").forEach(btn => btn.onclick = () => quickSave(btn.dataset.qsave));
-    $b.querySelectorAll("[data-csave]").forEach(btn => btn.onclick = () => childSave(btn.dataset.csave));
-    $b.querySelectorAll("[data-fsort]").forEach(btn => btn.onclick = () => {
-      const k = btn.dataset.fsort, def = FUND_SORTS.find(x => x[0] === k)[2];
-      fundSort = fundSort.key === k ? { key: k, dir: -fundSort.dir } : { key: k, dir: def };
-      try { localStorage.setItem("wl2:fundsort", JSON.stringify(fundSort)); } catch (e) {}
-      render();
-    });
-    $b.querySelectorAll("[data-crestart]").forEach(btn => btn.onclick = async () => {
-      const f = funds.find(x => x.id === btn.dataset.crestart.split(":")[1]);
-      if (!f || !confirm(`Restart ${f.name} from today? What’s set aside for it goes back to $0.`)) return;
-      f.started = window.NWUI.todayISO(); changeNote = "List item changed"; derive(); render(); await save(["funds"]);
-    });
-    $b.querySelectorAll("[data-cmore]").forEach(btn => btn.onclick = () => {
-      const [type, id] = btn.dataset.cmore.split(":");
-      type === "fund" ? openFund(id) : type === "pet" ? openPet(id) : openGift(id);
-    });
-    $b.querySelectorAll("[data-c]").forEach(inp => {
-      inp.onfocus = () => inp.select();
-      inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); childSave(inp.closest("[data-cdetail]").dataset.cdetail); } };
-    });
-    $b.querySelectorAll("[data-add]").forEach(r => r.onclick = () => {
-      const t = r.dataset.add;
-      t === "fund" ? openFund(null, r.dataset.person) : t === "pet" ? openPet(null) : openGift(null);
-    });
+    bindRows($b);
     $b.querySelectorAll("[data-more]").forEach(btn => btn.onclick = () => openItem(btn.dataset.more));
     $b.querySelectorAll("[data-q]").forEach(inp => {
       inp.onfocus = () => inp.select();
@@ -3261,6 +3316,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     document.getElementById("bExportTop").onclick = () => window.NWUI.openExport("budget", view);
     document.getElementById("bAdd").onclick = () => openItem(null);
     document.getElementById("bIncome").onclick = openIncome;
+    if (!$home.hidden) renderHome();                      // keep the Home tab in step with edits made there
     $b.querySelectorAll("[data-amt]").forEach(btn => { btn.onclick = e => { e.stopPropagation(); startInline(btn, "item"); }; btn.onkeydown = e => e.stopPropagation(); });
     $b.querySelectorAll("[data-gcheck]").forEach(btn => { btn.onclick = e => { e.stopPropagation(); toggleGift(btn.dataset.gcheck, null); }; btn.onkeydown = e => e.stopPropagation(); });
     $b.querySelectorAll("[data-gocc]").forEach(btn => { btn.onclick = e => { e.stopPropagation(); const [gid, occ] = btn.dataset.gocc.split(":"); toggleGift(gid, occ); }; });
@@ -3442,9 +3498,9 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   }
   const val = id => document.getElementById(id).value;
 
-  function openFund(id, defaultPerson) {
+  function openFund(id, defaultPerson, defaultCat) {
     const a = api(), esc = a.esc;
-    const f = id ? funds.find(x => x.id === id) : { name: "", category: "", person: ["kyle", "victoria", "joint"].includes(defaultPerson) ? defaultPerson : "joint", started: "", amount: 0, years: 1, head: 0 };
+    const f = id ? funds.find(x => x.id === id) : { name: "", category: defaultCat || "", person: ["kyle", "victoria", "joint"].includes(defaultPerson) ? defaultPerson : "joint", started: "", amount: 0, years: 1, head: 0 };
     let person = f.person;
     const cats = [...new Set(funds.map(x => x.category).filter(Boolean))];
     a.openSheet(sheetShell(id ? "Edit fund" : "New fund", `
