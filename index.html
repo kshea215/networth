@@ -200,6 +200,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .gift-check:disabled { opacity: 0.35; }
 .gift-summary { margin: 2px 0 6px 14px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--muted); }
 .gift-summary b { color: var(--text); }
+.fund-sub { display: block; }
 .gift-occs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .gift-occ { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 700; }
 .gift-occ.on { background: rgba(48, 209, 88, 0.16); color: var(--up); }
@@ -2111,6 +2112,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     retargetHold();
   }
   window.NWUI = { anchorRender, holdScroll, bindMini, changeDate, setChangeDate, dateBarHtml, bindDateBar, todayISO, openExport: (kind, v) => openExport(kind, v), nwExportData,
+    deferredBalance: () => { const a = state.accounts.find(x => !x.archived && /^deferred savings$/i.test(String(x.name).trim())); const v = a ? latestBalances()[a.id] : null; return typeof v === "number" && isFinite(v) ? v : null; },
     cardNames: () => state.accounts.filter(a => !a.archived && a.kind === "liability" && catOf(a) === "cards").map(a => a.name.replace(/\s+credit card$/i, "")) };
 
   // Shared with the Budget tab
@@ -2199,12 +2201,40 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   ];
   const VIEWS = [["household", "Household"], ["kyle", "Kyle"], ["victoria", "Victoria"]];
   const DEFAULT_SETTINGS = { kyle_gross: 0, victoria_gross: 0, kyle_net: 0, victoria_net: 0, kyle_own_insurance: 50, paychecks_per_month: 2,
-    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0 };
+    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0, deferred_sync_v1: 0 };
   let items = [], settings = { ...DEFAULT_SETTINGS };
   let funds = [], pets = [], gifts = [];
   let etag = { items: null, settings: null, funds: null, pets: null, gifts: null }, loaded = false, loading = false, ready = !!window.__nwReady;
   const round2 = n => Math.round(n * 100) / 100;
   const fundMonthly = f => (f.years > 0 ? f.amount / (f.years * 12) : 0);
+  // How much each deferred fund should have by now (same math as the Deferred Tracking workbook):
+  // straight-line by days, elapsed / (years x 365), capped at what's needed and never below zero.
+  const parseDay = iso => { const [y, m, d] = String(iso).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const fundScheduled = f => {
+    if (!f.started || !(f.years > 0) || !(f.amount > 0)) return 0;
+    const elapsed = Math.round((parseDay(window.NWUI.todayISO()) - parseDay(f.started)) / 86400000);
+    return Math.min(f.amount, Math.max(0, (elapsed / (f.years * 365)) * f.amount));
+  };
+  // Kyle's funds are paid out of the real Deferred Savings account: the balance is spread across them in proportion
+  // to what the schedule says each should have (more than enough = each capped at its amount; short = each scaled down).
+  // Victoria's and the joint funds just show the schedule.
+  function fundStats() {
+    const mine = funds.filter(f => f.person === "kyle");
+    const fully = mine.reduce((t, f) => t + fundScheduled(f), 0);
+    const bal = window.NWUI.deferredBalance ? window.NWUI.deferredBalance() : null;
+    const ratio = bal != null && fully > 0 ? bal / fully : 1;
+    const have = f => Math.max(0, f.person === "kyle" ? Math.min(f.amount, fundScheduled(f) * ratio) : fundScheduled(f));
+    const saved = mine.reduce((t, f) => t + have(f), 0);
+    return { bal, fully, ratio, have, left: bal != null ? bal - saved : null };
+  }
+  function fundSummary(list, st, who) {
+    const need = list.reduce((t, f) => t + f.amount, 0), got = list.reduce((t, f) => t + st.have(f), 0);
+    if (who !== "kyle") return `Funded by schedule: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
+    if (st.bal == null) return `No Deferred Savings balance on file, so each fund shows what its schedule says it should have by now: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
+    return `Deferred Savings balance <b>${fmt.format(st.bal)}</b>. Set aside <b>${fmt.format(got)}</b> of ${fmt.format(need)}. `
+      + `<b>${st.left >= 0 ? fmt.format(st.left) + " left over" : fmt.format(-st.left) + " short"}</b>`
+      + (st.ratio < 1 ? `. Funds are at ${Math.round(st.ratio * 100)}% of schedule` : "");
+  }
   const petMonthly = x => (x.months > 0 ? x.cost / x.months : 0);
   const giftYear = g => g.christmas + g.birthday + g.special;
   // Shared costs split by take-home pay. Kyle's own health insurance is added back,
@@ -2335,11 +2365,12 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (migrateJointFixed()) needsSave = true;
     if (migrateWirelessSplit()) needsSave = true;
     if (migrateMortgageGroup()) needsSave = true;
+    if (migrateDeferredSync()) needsSave = true;
     derive();
     baseline = takeBaseline();          // what's loaded isn't a "change"; only edits from here on are logged
     loaded = true;
   }
-  const saveIfMigrated = () => { if (needsSave) { needsSave = false; save(); } };
+  const saveIfMigrated = () => { if (needsSave) { needsSave = false; const x = fundsDirty ? ["funds"] : []; fundsDirty = false; save(x); } };
   async function doLoad() {
     loading = true;
     $b.innerHTML = `<p class="loading">Loading…</p>`;
@@ -2415,7 +2446,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   // Groups whose lines stay visible inside the dropdown even at $0, so you can type an amount into them
   const KEEP_ZERO_GROUPS = new Set(["Utilities"]);
   const keepZero = i => !!i.group && KEEP_ZERO_GROUPS.has(i.group);
-  let needsSave = false;
+  let needsSave = false, fundsDirty = false;
 
   // One time: principal and interest plus the escrow items (taxes, homeowners insurance) go into one "Mortgage Expenses" dropdown.
   // HOA is paid to the association, not through escrow, so it stays on its own.
@@ -2428,6 +2459,23 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       if (i.group) return;
       if (n === "mortgage/rent") { i.name = "Principal & Interest"; i.source = "mortgage"; i.group = "Mortgage Expenses"; moved = true; }
       else if (n === "property taxes" || n === "homeowners insurance") { i.group = "Mortgage Expenses"; moved = true; }
+    });
+    return true;
+  }
+
+  // One time: the Deferred Tracking workbook was updated. Things Kyle just bought start saving again from that date,
+  // and Tires became $600 every 4 years.
+  function migrateDeferredSync() {
+    if (settings.deferred_sync_v1 || !funds.length) return false;
+    settings.deferred_sync_v1 = 1;
+    const U = { f38: ["Windshield Wipers (Kyle)", "2026-11-28"], f22: ["Regular Car Maintenance (Kyle)", "2026-11-28"], f30: ["Vehicle Registration (Kyle)", "2026-11-28"],
+      f34: ["Tires (Kyle)", "2026-11-28", 600, 4], f20: ["Brake Pads and Rotors (Kyle)", "2026-11-28"], f31: ["Anniversary Dinner", "2026-04-24"],
+      f21: ["Watch", "2026-11-10"], f18: ["iPhone (Kyle)", "2026-11-10"] };
+    Object.entries(U).forEach(([id, [name, started, amount, years]]) => {
+      const f = funds.find(x => x.id === id);
+      if (!f || String(f.name).toLowerCase() !== name.toLowerCase()) return;
+      f.started = started; if (amount) f.amount = amount; if (years) f.years = years;
+      fundsDirty = true;
     });
     return true;
   }
@@ -2696,12 +2744,12 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function listFor(it) {
     if (!hasDetail(it)) return null;
     if (it.source === "deferred" && view !== "household") {
-      const list = funds.filter(f => f.person === view);
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f) })), add: "Add fund" };
+      const list = funds.filter(f => f.person === view), st = fundStats();
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount })), add: "Add fund", summary: fundSummary(list, st, view) };
     }
     if (it.source === "deferred-joint" && view === "household") {
-      const list = funds.filter(f => f.person === "joint");
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f) })), add: "Add joint fund", person: "joint" };
+      const list = funds.filter(f => f.person === "joint"), st = fundStats();
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount })), add: "Add joint fund", person: "joint", summary: fundSummary(list, st, "joint") };
     }
     if (it.source === "pets" && view === "kyle")
       return { type: "pet", kind: "pets", rows: pets.map(x => ({ obj: x, name: x.product, m: petMonthly(x) })), add: "Add pet expense" };
@@ -2778,6 +2826,10 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       nameHtml = `<button class="gift-check ${state}" data-gcheck="${o.id}" aria-label="${st.all ? "Clear" : "Mark"} all of ${esc(row.name)}’s gifts as bought" ${st.total ? "" : "disabled"}>${state === "all" ? "✓" : state === "some" ? "–" : ""}</button>`
         + `<span class="gift-name${st.all ? " done" : ""}">${esc(row.name)}${st.total ? `<span class="b-sub">${st.all ? "all bought" : st.done ? `${st.done} of ${st.total}` : ""}</span>` : ""}</span>`;
     }
+    if (type === "fund" && row.need > 0) {                // how much of it is saved so far
+      const full = row.have >= row.need - 0.005;
+      nameHtml += `<span class="b-sub fund-sub${full ? " b-pos" : ""}">${full ? "Fully funded" : `${fmt.format(row.have)} of ${fmt.format(row.need)} · ${Math.round(row.have / row.need * 100)}%`}</span>`;
+    }
     let html = `<div class="b-row child${open ? " open" : ""}" data-toggle="${key}" role="button" tabindex="0" aria-expanded="${open}">
       <div class="b-name${type === "gift" ? " gift-line" : ""}">${nameHtml}</div>${amtHtml}</div>`;
     if (!open) return html;
@@ -2796,7 +2848,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <p class="b-sub">${esc(childDesc(type, o))}</p>
       ${occHtml}
       <div class="b-quick">${fields.join("")}</div>
-      <div class="b-actions"><button class="b-save" data-csave="${key}">Save</button><button class="b-more" data-cmore="${key}">More options</button></div>
+      <div class="b-actions"><button class="b-save" data-csave="${key}">Save</button>${type === "fund" ? `<button class="b-more" data-crestart="${key}">Bought it, restart</button>` : ""}<button class="b-more" data-cmore="${key}">More options</button></div>
     </div>`;
   }
 
@@ -2972,6 +3024,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
             <div class="b-amt num">${fmt.format(amt(i))}</div></div>`);
           if (open) {
             if (dd.type === "gift") rows.push(`<div class="gift-summary">${giftSummaryText()}</div>`);
+            if (dd.type === "fund" && dd.summary) rows.push(`<div class="gift-summary">${dd.summary}</div>`);
             dd.rows.sort((a, b) => b.m - a.m).forEach(r => rows.push(childRow(dd.type, r)));
             rows.push(`<div class="b-row child add-row" data-add="${dd.type}" data-person="${dd.person || view}" role="button" tabindex="0"><div class="b-name">+ ${dd.add}</div></div>`);
           }
@@ -3035,6 +3088,11 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     });
     $b.querySelectorAll("[data-qsave]").forEach(btn => btn.onclick = () => quickSave(btn.dataset.qsave));
     $b.querySelectorAll("[data-csave]").forEach(btn => btn.onclick = () => childSave(btn.dataset.csave));
+    $b.querySelectorAll("[data-crestart]").forEach(btn => btn.onclick = async () => {
+      const f = funds.find(x => x.id === btn.dataset.crestart.split(":")[1]);
+      if (!f || !confirm(`Restart ${f.name} from today? What’s set aside for it goes back to $0.`)) return;
+      f.started = window.NWUI.todayISO(); changeNote = "List item changed"; derive(); render(); await save(["funds"]);
+    });
     $b.querySelectorAll("[data-cmore]").forEach(btn => btn.onclick = () => {
       const [type, id] = btn.dataset.cmore.split(":");
       type === "fund" ? openFund(id) : type === "pet" ? openPet(id) : openGift(id);
