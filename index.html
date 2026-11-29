@@ -2225,17 +2225,17 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const k = fundSort.key, v = r => k === "monthly" ? r.m : k === "need" ? r.need : k === "due" ? (r.due ? r.due.getTime() : Infinity) : String(r.name).toLowerCase();
     return rows.sort((a, b) => { const x = v(a), y = v(b); const c = typeof x === "string" ? x.localeCompare(y) : (x === y ? 0 : x < y ? -1 : 1); return (c * fundSort.dir) || String(a.name).localeCompare(String(b.name)); });
   };
-  // Kyle's funds are paid out of the real Deferred Savings account: the balance is spread across them in proportion
-  // to what the schedule says each should have (more than enough = each capped at its amount; short = each scaled down).
+  // Kyle's funds are paid out of the real Deferred Savings account: each shows what its schedule says it should have by now.
+  // If the balance is short of the schedule total, every fund is scaled down evenly; if there's extra, it's reported as left over.
   // Victoria's and the joint funds just show the schedule.
   function fundStats() {
     const mine = funds.filter(f => f.person === "kyle");
     const fully = mine.reduce((t, f) => t + fundScheduled(f), 0);
     const bal = window.NWUI.deferredBalance ? window.NWUI.deferredBalance() : null;
-    const ratio = bal != null && fully > 0 ? bal / fully : 1;
+    const ratio = bal != null && fully > 0 ? Math.min(1, bal / fully) : 1;      // never above schedule: extra cash shows up as left over instead of pre-funding things
     const have = f => Math.max(0, f.person === "kyle" ? Math.min(f.amount, fundScheduled(f) * ratio) : fundScheduled(f));
     const saved = mine.reduce((t, f) => t + have(f), 0);
-    return { bal, fully, ratio, have, left: bal != null ? bal - saved : null };
+    return { bal, fully, ratio, have, left: bal != null ? bal - fully : null };   // positive = surplus to move out, negative = short
   }
   function fundSummary(list, st, who) {
     const need = list.reduce((t, f) => t + f.amount, 0), got = list.reduce((t, f) => t + st.have(f), 0);
