@@ -329,6 +329,7 @@ main { --page-pad: 18px; }
 .b-row.child .b-name { font-weight: 500; }
 .b-name { font-weight: 600; min-width: 0; }
 .b-sub { font-size: 12px; color: var(--muted); font-weight: 500; margin-top: 1px; }
+.b-row.child[data-hitem] .b-name .b-sub { display: block; }
 .b-note { font-size: 12px; color: var(--down); font-weight: 600; margin-top: 1px; }
 .b-amt { font-weight: 700; flex-shrink: 0; text-align: right; }
 .b-row.open .b-name { color: var(--accent); }
@@ -2727,8 +2728,10 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     $bills.querySelectorAll("[data-prename]").forEach(b => b.onclick = e => { e.stopPropagation(); openRenameWay(b.dataset.prename); });
   }
 
-  // ---------- Home tab: everything for keeping the house running, in one place ----------
+  // ---------- Home tab: every cost of the house in one place (mortgage, utilities, upkeep, replacement reserves) ----------
   const HOME_CAT = "Home Maintenance";
+  const isMortgageLine = i => i.group === "Mortgage Expenses" || /^(mortgage|property tax|homeowners?\b|hoa\b|pmi\b)/i.test(i.name);
+  const isUtilityLine = i => !isMortgageLine(i) && (i.group === "Utilities" || /^(utilit|electric|gas\b|water|trash|sewer)|fios|internet|cable/i.test(i.name));
   function renderHome() {
     if (!loaded || !$home) return;
     const esc = api().esc, hf = funds.filter(f => f.category === HOME_CAT && f.amount > 0), sts = {};
@@ -2736,8 +2739,16 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const mk = f => ({ obj: f, name: f.name, m: fundMonthly(f), have: stFor(f.person).have(f), need: f.amount, due: fundDue(f) });
     const routine = hf.filter(f => f.years <= 1).map(mk), reserves = hf.filter(f => f.years > 1).map(mk);
     const sum = (l, k) => l.reduce((t, r) => t + r[k], 0);
-    const monthly = sum(routine, "m") + sum(reserves, "m"), saved = sum(routine, "have") + sum(reserves, "have"), need = sum(routine, "need") + sum(reserves, "need");
-    const kShare = monthly * share();
+    const line = pred => items.filter(i => i.section !== "savings" && kyleAmt(i) + i.victoria > 0.004 && pred(i))
+      .map(i => ({ id: i.id, name: i.name, amount: kyleAmt(i) + i.victoria, k: kyleAmt(i), v: i.victoria })).sort((x, y) => y.amount - x.amount);
+    const mortgage = line(isMortgageLine), utilities = line(isUtilityLine);
+    const upkeep = sum(routine, "m"), reserve = sum(reserves, "m"), mTot = sum(mortgage, "amount"), uTot = sum(utilities, "amount");
+    const total = mTot + uTot + upkeep + reserve, saved = sum(routine, "have") + sum(reserves, "have"), need = sum(routine, "need") + sum(reserves, "need");
+    const kyle = sum(mortgage, "k") + sum(utilities, "k") + (upkeep + reserve) * share(), vic = total - kyle;
+    const parts = [["Mortgage", "#5E5CE6", mTot], ["Utilities", "#0A84FF", uTot], ["Upkeep", "#34C759", upkeep], ["Reserves", "#FF9F0A", reserve]].filter(x => x[2] > 0.004);
+    const lineGroup = (title, color, rows, note) => !rows.length ? "" : `<section class="group"><div class="group-head"><h2><i class="dot" style="background:${color}"></i>${title} <span class="b-sub">${rows.length}</span></h2>
+        <span class="num">${fmt.format(sum(rows, "amount"))}<span class="b-sub">/mo</span></span></div>
+        <p class="paste-note" style="margin:0 0 6px">${note}</p>${rows.map(r => `<div class="b-row child" data-hitem="${r.id}" role="button" tabindex="0"><div class="b-name">${esc(r.name)}${r.k > 0.004 && r.v > 0.004 ? `<span class="b-sub">Kyle ${fmt.format(r.k)} · Victoria ${fmt.format(r.v)}</span>` : ""}</div><div class="b-amt num">${fmt.format(r.amount)}</div></div>`).join("")}</section>`;
     const group = (title, color, rows, note) => !rows.length ? "" : `<section class="group"><div class="group-head"><h2><i class="dot" style="background:${color}"></i>${title} <span class="b-sub">${rows.length}</span></h2>
         <span class="num">${fmt.format(sum(rows, "m"))}<span class="b-sub">/mo</span></span></div>
         <p class="paste-note" style="margin:0 0 6px">${note}</p>${sortFundRows(rows).map(r => childRow("fund", r)).join("")}</section>`;
@@ -2745,24 +2756,33 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     $home.innerHTML = `<div class="cols">
       <div class="stickyhead">
         <section class="hero">
-          <p class="hero-label">Home maintenance per month</p>
-          <p class="hero-total num">${fmt0.format(monthly)}</p><p class="hero-change" style="color:var(--muted)">${hf.length} fund${hf.length === 1 ? "" : "s"} · ${fmt0.format(saved)} of ${fmt0.format(need)} set aside</p>
+          <p class="hero-label">Home costs per month</p>
+          <p class="hero-total num">${fmt0.format(total)}</p><p class="hero-change" style="color:var(--muted)">${fmt0.format(saved)} of ${fmt0.format(need)} saved for upkeep and replacements</p>
         </section>
       </div>
       <div class="col col-a">
+        ${total ? `<section class="alloc" aria-label="Where home costs go">
+          <div class="alloc-bar">${parts.map(g => `<span style="width:${(g[2] / total) * 100}%;background:${g[1]}" title="${g[0]}"></span>`).join("")}</div>
+          <div class="alloc-legend">${parts.map(g => `<span><i class="dot" style="background:${g[1]}"></i>${g[0]} <b class="num">${fmt0.format(g[2])}</b></span>`).join("")}</div></section>` : ""}
         <section class="alloc"><p class="card-title">Who pays</p>
-          <div class="joint-line"><span>Kyle</span><span class="num">${fmt.format(kShare)}</span></div>
-          <div class="joint-line"><span>Victoria</span><span class="num">${fmt.format(monthly - kShare)}</span></div>
-          <div class="joint-line"><span>Total</span><span class="num">${fmt.format(monthly)}</span></div>
-          <p class="paste-note">These are all part of the Joint Deferred transfer, split by take-home pay.</p></section>
+          <div class="joint-line"><span>Kyle</span><span class="num">${fmt.format(kyle)}</span></div>
+          <div class="joint-line"><span>Victoria</span><span class="num">${fmt.format(vic)}</span></div>
+          <div class="joint-line"><span>Total</span><span class="num">${fmt.format(total)}</span></div>
+          <p class="paste-note">Mortgage and utilities are as budgeted. Upkeep and reserves are saved through Joint Deferred, split by take-home pay.</p></section>
         <section class="alloc"><p class="card-title">Joint Deferred account</p><div class="gift-summary" style="margin:0">${fundSummary(jointList, stFor("joint"), "joint")}</div></section>
-        <p class="paste-note">Tap a fund to change it. Restart Fund after you pay for something to start saving for it again.</p>
+        <p class="paste-note">Tap a mortgage or utility line to edit it. Tap a fund to change it, and use Restart Fund after you pay for something.</p>
       </div><div class="col col-b">
+        ${lineGroup("Mortgage", "#5E5CE6", mortgage, "Principal, interest, escrow and HOA.")}
+        ${lineGroup("Utilities", "#0A84FF", utilities, "Electric, gas, water, trash and internet.")}
         <div class="fund-sort" role="group" aria-label="Sort funds"><span class="b-sub">Sort</span>${FUND_SORTS.map(([k, n]) => `<button class="chip" data-fsort="${k}" aria-pressed="${fundSort.key === k}">${n}${fundSort.key === k ? (fundSort.dir < 0 ? " ↓" : " ↑") : ""}</button>`).join("")}</div>
         ${group("Routine Upkeep", "#34C759", routine, "Yearly costs that keep things running.")}
         ${group("Replacement Reserves", "#FF9F0A", reserves, "Saved up for when something wears out.")}
         <div class="b-row child add-row" data-add="fund" data-person="joint" data-cat="${HOME_CAT}" role="button" tabindex="0"><div class="b-name">+ Add Fund</div></div>
       </div></div>`;
+    $home.querySelectorAll("[data-hitem]").forEach(r => {
+      const go = () => openItem(r.dataset.hitem);
+      r.onclick = go; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    });
     bindRows($home);
   }
 
