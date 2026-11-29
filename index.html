@@ -1158,9 +1158,9 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       ${moversHtml}
       <div class="chart-wrap" id="chartWrap"></div>
       <div class="bars-wrap" id="barsWrap"></div>
-      <button class="primary" id="updateBtn" ${active.length ? "" : "disabled"}>Update balances</button>
-      <button class="text-btn paste-link" id="pasteBtn" ${active.length ? "" : "disabled"}>Paste a list of balances instead</button>
-      <button class="text-btn export-link" id="exportImgBtn" ${active.length ? "" : "disabled"}>Export as an image</button>
+      <button class="primary" id="updateBtn" ${active.length ? "" : "disabled"}>Update Balances</button>
+      <button class="text-btn paste-link" id="pasteBtn" ${active.length ? "" : "disabled"}>Paste Balances</button>
+      <button class="text-btn export-link" id="exportImgBtn" ${active.length ? "" : "disabled"}>Export Image</button>
       ${dateBarHtml()}
       ${allocHtml}
       </div><div class="col col-b">
@@ -1172,7 +1172,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
           <button class="icon-btn" data-del="${h.date}" aria-label="Delete entry for ${niceDate(h.date)}">Delete</button></div>`).join("")}
       </details>` : ""}
       <div class="footer">
-        <button class="secondary" id="manageBtn">Manage accounts</button>
+        <button class="secondary" id="manageBtn">Manage Accounts</button>
         <button class="secondary" id="exportBtn" ${s.length ? "" : "disabled"}>Export CSV</button>
       </div></div></div>`;
 
@@ -1271,14 +1271,14 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         <div class="chips" id="chips">
           ${SUGGESTIONS.map(([n, k], i) => `<button class="chip" data-i="${i}" aria-pressed="false">${esc(n)}</button>`).join("")}
         </div>
-        <button class="primary" id="startBtn" disabled>Add accounts</button>
-        <button class="text-btn" id="customBtn">Add a custom account instead</button>
+        <button class="primary" id="startBtn" disabled>Add Accounts</button>
+        <button class="text-btn" id="customBtn">Add Custom Account</button>
       </section>
       <section class="notice">
         <h2>Moving data in?</h2>
         <p>Pick your accounts.csv and balances.csv together. They’ll be saved to OneDrive.</p>
         <input type="file" id="importFiles" accept=".csv,text/csv" multiple hidden>
-        <button class="secondary" id="importBtn" style="width:100%">Import CSV files</button>
+        <button class="secondary" id="importBtn" style="width:100%">Import CSV</button>
       </section>`;
     const startBtn = document.getElementById("startBtn");
     $app.querySelectorAll(".chip").forEach(c => c.onclick = () => {
@@ -1312,7 +1312,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function renderSignIn(msg) {
     $app.innerHTML = `<section class="notice"><h2>Sign in to OneDrive</h2>
       <p>${msg || "Your balances live in a CSV in your OneDrive. Sign in with your Microsoft account to load them."}</p>
-      <button class="primary" id="signIn">Sign in with Microsoft</button></section>`;
+      <button class="primary" id="signIn">Sign In</button></section>`;
     document.getElementById("signIn").onclick = () => msal.loginRedirect({ scopes: SCOPES });
   }
 
@@ -1631,7 +1631,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
                 <option value="">${r.acct ? "Skip this line" : "Choose an account…"}</option>
                 ${active.map(a => `<option value="${a.id}" ${a.id === r.acct ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
               </select></div>`).join("")}
-          <button class="primary" id="save" style="margin-top:14px">Save ${matched} balance${matched === 1 ? "" : "s"}</button>`);
+          <button class="primary" id="save" style="margin-top:14px">Save ${matched} ${matched === 1 ? "Balance" : "Balances"}</button>`);
         document.getElementById("sheet").scrollTop = keep;
         document.getElementById("back").onclick = input;
         document.getElementById("sheet").querySelectorAll("select[data-i]").forEach(sel => sel.onchange = () => { rows[+sel.dataset.i].acct = sel.value; draw(); });
@@ -1956,7 +1956,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <div class="sheet-top"><h2>Export image</h2><button class="text-btn" id="exClose">Done</button></div>
       <div class="seg" role="group" aria-label="Whose ${label.toLowerCase()}">${OWNERS.map(([id, name]) => `<button data-exv="${id}" aria-pressed="${id === v}">${name}</button>`).join("")}</div>
       <div class="export-prev" id="exPrev"></div>
-      <div class="export-actions">${canShare ? `<button class="primary" id="exShare">Share or save…</button>` : ""}<button class="secondary" id="exSave">Download PNG</button></div>
+      <div class="export-actions">${canShare ? `<button class="primary" id="exShare">Share</button>` : ""}<button class="secondary" id="exSave">Download PNG</button></div>
       <p class="paste-note" style="margin-top:10px">You can also press and hold the image to save it to Photos.</p>`);
     document.getElementById("exClose").onclick = () => { if (url) URL.revokeObjectURL(url); closeSheet(); };
     document.getElementById("sheet").querySelectorAll("[data-exv]").forEach(btn => btn.onclick = () => {
@@ -1993,9 +1993,9 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <div class="sheet-top"><h2>Accounts</h2><button class="text-btn" id="x">Done</button></div>
       ${active.map(row).join("") || `<p class="step-kind">No active accounts.</p>`}
       ${archived.length ? `<p class="archived-title">Closed accounts</p>${archived.map(row).join("")}` : ""}
-      <button class="primary" id="add">Add account</button>
+      <button class="primary" id="add">Add Account</button>
       <input type="file" id="reImport" accept=".csv,text/csv" multiple hidden>
-      <button class="secondary" id="reImportBtn" style="width:100%">Replace everything from CSV files</button>`);
+      <button class="secondary" id="reImportBtn" style="width:100%">Replace From CSV</button>`);
     document.getElementById("x").onclick = closeSheet;
     document.getElementById("add").onclick = () => openAccountEditor(null);
     const ri = document.getElementById("reImport");
@@ -2036,10 +2036,10 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
           ${[["kyle", "Kyle"], ["victoria", "Victoria"], ["joint", "Joint"]].map(([k, n]) => `<button data-o="${k}" aria-pressed="${owner === k}">${n}</button>`).join("")}
         </div>
       </div>
-      <button class="primary" id="save">${id ? "Save changes" : "Add account"}</button>
+      <button class="primary" id="save">${id ? "Save" : "Add Account"}</button>
       ${id ? (acct.archived
-        ? `<button class="secondary" id="arch" style="width:100%">Reopen account</button>`
-        : `<button class="secondary danger" id="arch" style="width:100%">Close account</button>
+        ? `<button class="secondary" id="arch" style="width:100%">Reopen Account</button>`
+        : `<button class="secondary danger" id="arch" style="width:100%">Close Account</button>
            <p class="last-val">Closing sets its balance to $0 from today on and keeps its history.</p>`) : ""}`);
     const nm = document.getElementById("nm");
     if (!id) setTimeout(() => nm.focus(), 60);
@@ -2136,7 +2136,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   }
   const dateBarHtml = () => `<div class="datebar${changeDateOverride ? " backdated" : ""}"><label><span>Changes dated</span>
       <input type="date" class="chg-date" value="${changeDate()}" max="${todayISO()}" aria-label="Date for changes"></label>
-      <button class="text-btn chg-today" type="button">Back to today</button></div>`;
+      <button class="text-btn chg-today" type="button">Back to Today</button></div>`;
   function bindDateBar(container) {
     const i = container.querySelector(".chg-date"), t = container.querySelector(".chg-today");
     if (i) i.onchange = e => setChangeDate(e.target.value || null);
@@ -2282,7 +2282,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     return Math.min(f.amount, Math.max(0, (elapsed / (f.years * 365)) * f.amount));
   };
   const fundDue = f => { if (!f.started || !(f.years > 0)) return null; const d = parseDay(f.started); d.setDate(d.getDate() + Math.round(f.years * 365)); return d; };
-  const FUND_SORTS = [["monthly", "Monthly", -1], ["due", "Due date", 1], ["need", "Total needed", -1], ["name", "Name", 1]];   // [key, label, first direction]
+  const FUND_SORTS = [["monthly", "Monthly", -1], ["due", "Due Date", 1], ["need", "Total Needed", -1], ["name", "Name", 1]];   // [key, label, first direction]
   let fundSort = { key: "monthly", dir: -1 };
   try { const sv = JSON.parse(localStorage.getItem("wl2:fundsort") || "null"); if (sv && FUND_SORTS.some(x => x[0] === sv.key) && (sv.dir === 1 || sv.dir === -1)) fundSort = sv; } catch (e) {}
   const sortFundRows = rows => {
@@ -2705,7 +2705,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         <button class="pw-opt${!cur ? " on" : ""}" data-pw="">Not tagged<span>${it.joint ? "joint account switch only" : ""}</span></button>
       </div>
       ${field("pwNew", "Or a new way to pay", "")}
-      <button class="primary" id="pwUse">Use this</button>`);
+      <button class="primary" id="pwUse">Use This</button>`);
     const sheet = document.getElementById("sheet");
     const apply = async value => { it.method = value.trim(); a.closeSheet(); render(); await save(); };
     document.getElementById("pwClose").onclick = a.closeSheet;
@@ -2826,7 +2826,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       ${sub ? `<p class="b-sub">${esc(sub)}</p>` : ""}${i.note ? `<p class="b-note">${esc(i.note)}</p>` : ""}
       ${hint ? `<p class="b-sub">${esc(hint)}</p>` : ""}
       ${fields.length ? `<div class="b-quick">${fields.join("")}</div>` : ""}
-      <div class="b-actions">${fields.length ? `<button class="b-save" data-qsave="${i.id}">Save</button>` : ""}<button class="b-more" data-more="${i.id}">More options</button></div>
+      <div class="b-actions">${fields.length ? `<button class="b-save" data-qsave="${i.id}">Save</button>` : ""}<button class="b-more" data-more="${i.id}">More</button></div>
     </div>`;
     return html;
   }
@@ -2836,16 +2836,16 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (!hasDetail(it)) return null;
     if (it.source === "deferred" && view !== "household") {
       const list = funds.filter(f => f.person === view), st = fundStats(view);
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add fund", summary: fundSummary(list, st, view) };
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add Fund", summary: fundSummary(list, st, view) };
     }
     if (it.source === "deferred-joint" && view === "household") {
       const list = funds.filter(f => f.person === "joint"), st = fundStats("joint");
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add joint fund", person: "joint", summary: fundSummary(list, st, "joint") };
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add Joint Fund", person: "joint", summary: fundSummary(list, st, "joint") };
     }
     if (it.source === "pets" && view === "kyle")
-      return { type: "pet", kind: "pets", rows: pets.map(x => ({ obj: x, name: x.product, m: petMonthly(x) })), add: "Add pet expense" };
+      return { type: "pet", kind: "pets", rows: pets.map(x => ({ obj: x, name: x.product, m: petMonthly(x) })), add: "Add Pet Expense" };
     if (it.source === "gifts" && view === "kyle")
-      return { type: "gift", kind: "gifts", rows: gifts.map(g => ({ obj: g, name: g.name, m: giftYear(g) / 12 })), add: "Add person" };
+      return { type: "gift", kind: "gifts", rows: gifts.map(g => ({ obj: g, name: g.name, m: giftYear(g) / 12 })), add: "Add Person" };
     return null;
   }
 
@@ -2940,7 +2940,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <p class="b-sub">${esc(childDesc(type, o))}</p>
       ${occHtml}
       <div class="b-quick">${fields.join("")}</div>
-      <div class="b-actions"><button class="b-save" data-csave="${key}">Save</button>${type === "fund" ? `<button class="b-more" data-crestart="${key}">Bought it, restart</button>` : ""}<button class="b-more" data-cmore="${key}">More options</button></div>
+      <div class="b-actions"><button class="b-save" data-csave="${key}">Save</button>${type === "fund" ? `<button class="b-more" data-crestart="${key}">Restart Fund</button>` : ""}<button class="b-more" data-cmore="${key}">More</button></div>
     </div>`;
   }
 
@@ -3110,7 +3110,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       jointHtml = `<section class="alloc"><p class="card-title">Pay into the joint account each month</p>
         <p class="paste-note" style="margin-top:-4px">Fixed monthly bills only.</p>
         ${lines.map(([n, x]) => `<div class="joint-line"><span>${n}</span><span class="num">${fmt.format(x)}</span></div>`).join("")}
-        <button class="joint-toggle" id="jointToggle" aria-expanded="${jointOpen}">${jointOpen ? "Hide" : "Show"} the ${listed.length} expense${listed.length === 1 ? "" : "s"} <span class="b-caret">${jointOpen ? "▲" : "▼"}</span></button>
+        <button class="joint-toggle" id="jointToggle" aria-expanded="${jointOpen}">${jointOpen ? "Hide" : "Show"} Expenses (${listed.length}) <span class="b-caret">${jointOpen ? "▲" : "▼"}</span></button>
         ${jointOpen ? `<div class="joint-list">${itemsHtml}</div>` : ""}</section>`;
     }
 
@@ -3170,10 +3170,10 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       ${idle.length ? `<details class="history"><summary>Not budgeted (${idle.length})</summary>${idle.map(i => itemRow(i)).join("")}</details>` : ""}
       ${logHtml()}
       <div class="footer">
-        <button class="secondary" id="bAdd">Add item</button>
+        <button class="secondary" id="bAdd">Add Item</button>
         <button class="secondary" id="bIncome">Income</button>
       </div>
-      <button class="text-btn export-link" id="bExport" style="margin-top:14px">Export as an image</button></div></div>`;
+      <button class="text-btn export-link" id="bExport" style="margin-top:14px">Export Image</button></div></div>`;
 
     $b.querySelectorAll("[data-bview]").forEach(btn => btn.onclick = () => { view = btn.dataset.bview; render(); });
     $b.querySelectorAll("[data-group]").forEach(r => {
@@ -3282,7 +3282,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     }).join("");
 
     const summary = `${entries.length} change${entries.length === 1 ? "" : "s"} across ${groups.length} item${groups.length === 1 ? "" : "s"}`;
-    return `<section class="group"><button class="joint-toggle log-toggle" id="logToggle" aria-expanded="${logOpen}">Change log (${summary}) <span class="b-caret">${logOpen ? "▲" : "▼"}</span></button>
+    return `<section class="group"><button class="joint-toggle log-toggle" id="logToggle" aria-expanded="${logOpen}">Change Log (${summary}) <span class="b-caret">${logOpen ? "▲" : "▼"}</span></button>
       ${logOpen ? (body || `<p class="paste-note">No changes yet. Edits to amounts will show up here, sorted by budget item.</p>`) : ""}</section>`;
   }
 
@@ -3290,8 +3290,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     $b.innerHTML = `<section class="notice"><h2>Set up your budget</h2>
       <p>Pick your budget.csv and budget-settings.csv together, or start from scratch.</p>
       <input type="file" id="bImport" accept=".csv,text/csv" multiple hidden>
-      <button class="primary" id="bImportBtn">Import CSV files</button>
-      <button class="text-btn" id="bScratch">Start from scratch</button></section>`;
+      <button class="primary" id="bImportBtn">Import CSV</button>
+      <button class="text-btn" id="bScratch">Start Fresh</button></section>`;
     const inp = document.getElementById("bImport");
     document.getElementById("bImportBtn").onclick = () => inp.click();
     inp.onchange = async () => {
@@ -3327,7 +3327,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <div class="field"><label for="bg">Group (optional, e.g. Streaming)</label>
         <input id="bg" value="${esc(it.group)}" list="bgl" autocomplete="off"><datalist id="bgl">${groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist></div>
       <div class="toggle-row"><label>How it’s split</label>
-        <div class="seg" role="group" style="width:200px"><button data-sp="income" aria-pressed="${split === "income"}">By income</button><button data-sp="fixed" aria-pressed="${split === "fixed"}">Fixed</button></div></div>
+        <div class="seg" role="group" style="width:200px"><button data-sp="income" aria-pressed="${split === "income"}">By Income</button><button data-sp="fixed" aria-pressed="${split === "fixed"}">Fixed</button></div></div>
       <div id="bIncomeFields" ${split === "income" ? "" : "hidden"}>
         ${field("btot", `Monthly total (Kyle ${pct(share())}, Victoria ${pct(1 - share())})`, money(kyleAmt(it) + it.victoria), "decimal")}
       </div>
@@ -3340,8 +3340,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         <div class="seg" role="group" style="width:150px"><button data-j="1" aria-pressed="${joint}">Yes</button><button data-j="0" aria-pressed="${!joint}">No</button></div></div>
       ${field("bm", "Paid with (optional)", esc(it.method))}
       ${field("bo", "Note (optional)", esc(it.note))}
-      <button class="primary" id="bsave">${id ? "Save" : "Add item"}</button>
-      ${id ? `<button class="secondary danger" id="bdel" style="width:100%">Delete item</button>` : ""}`);
+      <button class="primary" id="bsave">${id ? "Save" : "Add Item"}</button>
+      ${id ? `<button class="secondary danger" id="bdel" style="width:100%">Delete Item</button>` : ""}`);
     const $s = document.getElementById("sheet");
     const bm = document.getElementById("bm");
     if (bm) { bm.setAttribute("list", "pwList"); bm.insertAdjacentHTML("afterend", `<datalist id="pwList">${paidWithChoices().map(c => `<option value="${a.esc(c.name)}"></option>`).join("")}</datalist>`); }
@@ -3499,7 +3499,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       ${field("ikg", "Kyle, gross annual", settings.kyle_gross ? String(settings.kyle_gross) : "", "decimal")}
       ${field("ivg", "Victoria, gross annual", settings.victoria_gross ? String(settings.victoria_gross) : "", "decimal")}
       <p class="last-val" id="ishare"></p>
-      <button class="primary" id="isave">Save and recalculate splits</button>`);
+      <button class="primary" id="isave">Save & Recalculate</button>`);
     const preview = () => {
       const k = num(document.getElementById("ikn").value) + num(document.getElementById("iki").value) * settings.paychecks_per_month;
       const t = k + num(document.getElementById("ivn").value);
@@ -3550,13 +3550,13 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         ${field("sKi", "Kyle’s own health insurance, per paycheck", money(st.kyle_own_insurance))}
         <div class="set-row"><span>Kyle is paid</span>
           <div class="seg" role="group">
-            <button data-pay="2" aria-pressed="${!biweekly}">Twice a month</button>
-            <button data-pay="biweekly" aria-pressed="${biweekly}">Every 2 weeks</button>
+            <button data-pay="2" aria-pressed="${!biweekly}">Twice Monthly</button>
+            <button data-pay="biweekly" aria-pressed="${biweekly}">Every 2 Weeks</button>
           </div></div>
         ${field("sKg", "Kyle, gross annual", st.kyle_gross ? String(st.kyle_gross) : "")}
         ${field("sVg", "Victoria, gross annual", st.victoria_gross ? String(st.victoria_gross) : "")}
         <p class="set-preview" id="sPreview"></p>
-        <button class="primary" id="sSave" style="margin:0">Save and recalculate</button>
+        <button class="primary" id="sSave" style="margin:0">Save & Recalculate</button>
       </section>
       <section class="set-section">
         <h2>Home loan</h2>
@@ -3566,7 +3566,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         ${field("sLr", "Interest rate (%)", Number(st.loan_rate).toFixed(3))}
         ${field("sLy", "Term (years)", String(st.loan_years))}
         <p class="set-preview" id="sLoan"></p>
-        <button class="primary" id="sLoanSave" style="margin:0">Save home loan</button>
+        <button class="primary" id="sLoanSave" style="margin:0">Save Loan</button>
       </section>
       </div><div class="col col-b">
       <section class="set-section">
@@ -3586,10 +3586,10 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         <p class="set-preview" id="sStatus"></p>
         <div class="set-row"><span>Sync</span>${seg("autosync", P.get("autosync", "auto"), [["auto", "Automatic"], ["manual", "Manual only"]])}</div>
         <div class="footer">
-          <button class="secondary" id="sSync">Sync now</button>
-          <button class="secondary danger" id="sOut">Sign out</button>
+          <button class="secondary" id="sSync">Sync Now</button>
+          <button class="secondary danger" id="sOut">Sign Out</button>
         </div>
-        <button class="secondary danger" id="sReset" style="width:100%;margin-top:10px">Reset this device’s copy</button>
+        <button class="secondary danger" id="sReset" style="width:100%;margin-top:10px">Reset Local Copy</button>
       </section>
       </div></div>`;
 
@@ -3670,9 +3670,9 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function paintStatus(st) {
     const el = document.getElementById("sStatus");
     if (!el) return;
-    const note = st.state === "pending" ? (st.auto ? "Changes waiting to sync." : "Changes waiting. Tap Sync now.")
+    const note = st.state === "pending" ? (st.auto ? "Changes waiting to sync." : "Changes waiting. Tap Sync Now.")
       : st.state === "offline" ? (st.dirty ? "Offline. Changes are saved on this phone." : "Offline.")
-      : st.state === "auth" ? "Signed out of Microsoft. Tap Sync now to sign in."
+      : st.state === "auth" ? "Signed out of Microsoft. Tap Sync Now to sign in."
       : st.state === "error" ? `Sync problem: ${st.err || "try again"}`
       : st.state === "syncing" ? "Syncing…" : "Everything is up to date.";
     el.innerHTML = `${ago(st.last)} <span>${note}</span>`;
