@@ -626,9 +626,9 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     { id: "savings", name: "Savings", kind: "asset", color: "#30D158" },
     { id: "retirement", name: "Retirement & HSA", kind: "asset", color: "#BF5AF2" },
     { id: "investments", name: "Investments", kind: "asset", color: "#FF9F0A" },
-    { id: "property", name: "Home & vehicles", kind: "asset", color: "#FFD60A" },
-    { id: "other", name: "Other assets", kind: "asset", color: "#8E8E93" },
-    { id: "cards", name: "Credit cards", kind: "liability" },
+    { id: "property", name: "Home & Vehicles", kind: "asset", color: "#FFD60A" },
+    { id: "other", name: "Other Assets", kind: "asset", color: "#8E8E93" },
+    { id: "cards", name: "Credit Cards", kind: "liability" },
     { id: "loans", name: "Loans", kind: "liability" },
   ];
   const catOf = a => {
@@ -1773,8 +1773,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       const a = exSigned(d.change) + (d.changePct != null ? ` (${exPct(d.changePct)})` : "");
       exText(ctx, a, P, y, `700 17px ${EXF}`, d.change >= 0 ? EX.up : EX.down);
       const w = ctx.measureText(a).width;
-      exText(ctx, "  since " + d.prevLabel, P + w, y, `500 17px ${EXF}`, EX.muted);
-    } else exText(ctx, "First entry " + d.dateLabel, P, y, `500 17px ${EXF}`, EX.muted);
+      exText(ctx, "  Since " + d.prevLabel, P + w, y, `500 17px ${EXF}`, EX.muted);
+    } else exText(ctx, "First Entry " + d.dateLabel, P, y, `500 17px ${EXF}`, EX.muted);
 
     if (d.points.length > 1) {                           // the trend line, beside the number
       const sx = P + 400, sw = W - P - sx, top = 66, h = 84, pts = d.points, vs = pts.map(p => p.v);
@@ -1817,23 +1817,23 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       ctx.font = `500 13px ${EXF}`; g.rows.forEach(r => { amtW = Math.max(amtW, ctx.measureText(r.amount).width); });
     });
     y = exColumns(ctx, d.groups.map(g => ({ color: g.color, title: g.name, total: g.totalText, pct: g.pct, amtW, totalColor: g.kind === "liability" ? EX.down : EX.text, rows: g.rows })), P, y, inner, 32);
-    return exFooter(ctx, W, P, y, "As of " + d.dateLabel + (d.prevLabel ? "  ·  % change is versus " + d.prevLabel : ""));
+    return exFooter(ctx, W, P, y, "As Of " + d.dateLabel + (d.prevLabel ? "  ·  % Change vs " + d.prevLabel : ""));
   }
 
   // Why the bill split is 56% / 44%: take-home pay, with Kyle's own health insurance added back
   function exSplitCard(ctx, x, y, w, sp) {
     const m = v => exMoney(v, Math.abs(v - Math.round(v)) > 0.004 ? 2 : 0), pc = v => (v * 100).toFixed(1) + "%";
     const nTxt = String(Number(sp.n.toFixed(2)));
-    const cells = [["Kyle take-home", m(sp.kn)], ["+ Own insurance", m(sp.ins)], ["Victoria take-home", m(sp.vn)], ["Kyle / Victoria split", `${pc(sp.k)} / ${pc(sp.v)}`]];
-    const note = `Shared bills are split by take-home pay, not gross. Kyle’s own health insurance (${m(sp.per)} × ${nTxt} paychecks) is added back so he’s only credited for covering Victoria. `
-      + `Kyle’s share = ${m(sp.kb)} ÷ ${m(sp.total)} = ${pc(sp.k)}, Victoria’s = ${m(sp.vn)} ÷ ${m(sp.total)} = ${pc(sp.v)}.`;
+    const cells = [["Kyle", m(sp.kn)], ["+ Own Insurance", m(sp.ins)], ["Victoria", m(sp.vn)], ["Split", `${pc(sp.k)} / ${pc(sp.v)}`]];
+    const note = `Split by take-home pay. Kyle’s own insurance (${m(sp.per)} × ${nTxt}) is added back. `
+      + `Kyle ${m(sp.kb)} ÷ ${m(sp.total)} = ${pc(sp.k)}. Victoria ${m(sp.vn)} ÷ ${m(sp.total)} = ${pc(sp.v)}.`;
     ctx.font = `500 12px ${EXF}`;
     const lines = [], words = note.split(" "); let cur = "";
     words.forEach(wd => { const t = cur ? cur + " " + wd : wd; if (ctx.measureText(t).width > w - 32 && cur) { lines.push(cur); cur = wd; } else cur = t; });
     if (cur) lines.push(cur);
     const h = 84 + lines.length * 17 + 12;
     exRR(ctx, x, y, w, h, 16); ctx.fillStyle = EX.card; ctx.fill();
-    exText(ctx, "HOW THE BILL SPLIT IS CALCULATED", x + 16, y + 26, `700 11px ${EXF}`, EX.muted);
+    exText(ctx, "BILL SPLIT", x + 16, y + 26, `700 11px ${EXF}`, EX.muted);
     const cw = (w - 32) / cells.length;
     cells.forEach(([n, v], i) => {
       exText(ctx, exFit(ctx, n, cw - 10), x + 16 + cw * i, y + 46, `500 12px ${EXF}`, EX.muted);
@@ -1846,17 +1846,17 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function exPaintBudget(ctx, W, d) {
     const P = 32, inner = W - P * 2;
     exHeader(ctx, W, P, "BUDGET", d.viewName);
-    exText(ctx, "Monthly take-home", P, 84, `600 14px ${EXF}`, EX.muted);
+    exText(ctx, "Monthly Take-Home", P, 84, `600 14px ${EXF}`, EX.muted);
     exText(ctx, exMoney(d.takeHome), P, 136, `800 54px ${EXF}`, EX.text);
     let y = 166;
     const b = "Budgeted " + exMoney(d.budgeted, 2);
     exText(ctx, b, P, y, `500 15px ${EXF}`, EX.muted);
     const bw = ctx.measureText(b).width;
-    const rem = Math.abs(d.remaining) < 0.01 ? ["every dollar assigned", EX.up] : d.remaining > 0 ? [exMoney(d.remaining, 2) + " unassigned", EX.up] : [exMoney(-d.remaining, 2) + " over income", EX.down];
+    const rem = Math.abs(d.remaining) < 0.01 ? ["Fully Assigned", EX.up] : d.remaining > 0 ? [exMoney(d.remaining, 2) + " Left", EX.up] : [exMoney(-d.remaining, 2) + " Over", EX.down];
     exText(ctx, "  ·  " + rem[0], P + bw, y, `700 15px ${EXF}`, rem[1]);
     y += 24;
-    exText(ctx, "Savings rate", P, y, `500 15px ${EXF}`, EX.muted);
-    exText(ctx, (d.rate * 100).toFixed(1) + "%", P + ctx.measureText("Savings rate ").width + 4, y, `700 15px ${EXF}`, EX.text);
+    exText(ctx, "Savings Rate", P, y, `500 15px ${EXF}`, EX.muted);
+    exText(ctx, (d.rate * 100).toFixed(1) + "%", P + ctx.measureText("Savings Rate ").width + 4, y, `700 15px ${EXF}`, EX.text);
 
     const rx = P + 392, rw = W - P - rx;                 // the three sections, beside the headline
     d.sections.forEach((sec, i) => {
@@ -1872,13 +1872,13 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const blocks = d.sections.filter(sec => sec.rows.length).map(sec => ({ color: sec.color, title: sec.name, total: exMoney(sec.total, 2), rows: sec.rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) })) }));
     const jb = [];
     const money = rows => rows.map(r => ({ ...r, amount: exMoney(r.amount, 2) }));
-    const split = (k, v) => d.view === "household" ? [{ t: "calc", name: "Kyle pays", amount: exMoney(k, 2) }, { t: "calc", name: "Victoria pays", amount: exMoney(v, 2) }] : [];
+    const split = (k, v) => d.view === "household" ? [{ t: "calc", name: "Kyle Pays", amount: exMoney(k, 2) }, { t: "calc", name: "Victoria Pays", amount: exMoney(v, 2) }] : [];
     if (d.joint.has) {
       const tot = d.view === "household" ? d.joint.k + d.joint.v : d.view === "kyle" ? d.joint.k : d.joint.v;
-      jb.push({ color: "#8E8E93", title: "Into the joint account each month", total: exMoney(tot, 2), rows: [...money(d.joint.rows), ...split(d.joint.k, d.joint.v)] });
+      jb.push({ color: "#8E8E93", title: "Joint account", total: exMoney(tot, 2), rows: [...money(d.joint.rows), ...split(d.joint.k, d.joint.v)] });
     }
     if (d.jointDeferred.has) {
-      jb.push({ color: "#8E8E93", title: "Joint deferred transfer", total: exMoney(d.jointDeferred.total, 2), rows: [...money(d.jointDeferred.rows), ...split(d.jointDeferred.k, d.jointDeferred.v)] });
+      jb.push({ color: "#8E8E93", title: "Joint Deferred Transfer", total: exMoney(d.jointDeferred.total, 2), rows: [...money(d.jointDeferred.rows), ...split(d.jointDeferred.k, d.jointDeferred.v)] });
     }
     y = exColumns(ctx, blocks, P, y, inner, 32);
     if (jb.length) {                                     // joint account + joint deferred: their own boxed section
@@ -1929,7 +1929,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         const total = list.reduce((t, a) => t + bal[a.id], 0), liab = c.kind === "liability", sg = liab ? -1 : 1;
         const rows = list.map(a => ({ t: "row", name: a.name, amount: (liab ? "−" : "") + exMoney(bal[a.id]), neg: liab,
           pct: prev ? pctOf(sg * bal[a.id], pb[a.id] != null ? sg * pb[a.id] : null) : null }));
-        if (c.id === "property" && equity) rows.push({ t: "calc", name: `Home equity (${equity.pct}%)`, amount: exMoney(equity.value) });
+        if (c.id === "property" && equity) rows.push({ t: "calc", name: `Home Equity (${equity.pct}%)`, amount: exMoney(equity.value) });
         const prevTotal = prev ? list.reduce((t, a) => t + (pb[a.id] != null ? sg * pb[a.id] : 0), 0) : null;
         groups.push({ name: c.name, color: c.color || EX.down, kind: c.kind, totalText: (liab ? "−" : "") + exMoney(total), pct: prev ? pctOf(sg * total, prevTotal) : null, rows });
       });
