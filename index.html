@@ -2267,7 +2267,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   ];
   const VIEWS = [["household", "Household"], ["kyle", "Kyle"], ["victoria", "Victoria"]];
   const DEFAULT_SETTINGS = { kyle_gross: 0, victoria_gross: 0, kyle_net: 0, victoria_net: 0, kyle_own_insurance: 50, paychecks_per_month: 2,
-    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0, deferred_sync_v1: 0, roof_head_start_v1: 0 };
+    home_price: 470000, down_pct: 20, loan_rate: 7, loan_years: 30, joint_fixed_v1: 0, wireless_split_v1: 0, mortgage_group_v1: 0, deferred_sync_v1: 0, roof_head_start_v1: 0, home_maint_v1: 0, home_maint_trim_v1: 0 };
   let items = [], settings = { ...DEFAULT_SETTINGS };
   let funds = [], pets = [], gifts = [];
   let etag = { items: null, settings: null, funds: null, pets: null, gifts: null }, loaded = false, loading = false, ready = !!window.__nwReady;
@@ -2448,6 +2448,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (migrateMortgageGroup()) needsSave = true;
     if (migrateDeferredSync()) needsSave = true;
     if (migrateRoofHead()) needsSave = true;
+    if (migrateHomeMaintenance()) needsSave = true;
+    if (migrateHomeMaintTrim()) needsSave = true;
     derive();
     baseline = takeBaseline();          // what's loaded isn't a "change"; only edits from here on are logged
     loaded = true;
@@ -2568,6 +2570,29 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     settings.roof_head_start_v1 = 1;
     const f = funds.find(x => x.person === "joint" && /^roof$/i.test(String(x.name).trim()));
     if (f && !(f.head > 0)) { f.head = 5000; fundsDirty = true; }
+    return true;
+  }
+
+  // One time: routine home maintenance, funded as joint deferred lines (midpoints of the typical yearly costs).
+  // Kept apart from the replacement reserves (Roof, HVAC, Water Heater...), which are for when those things die.
+  function migrateHomeMaintenance() {
+    if (settings.home_maint_v1 || !funds.length) return false;
+    settings.home_maint_v1 = 1;
+    const today = window.NWUI.todayISO();
+    [["HVAC Tune-Ups & Filters", 275, 1], ["Roof & Gutter Upkeep", 500, 1], ["Water Heater Flush", 75, 1], ["Dryer Vent Cleaning", 125, 1], ["Pest Control", 200, 1], ["Driveway Upkeep", 150, 1], ["Misc. Repairs & Supplies", 400, 1]].forEach(([name, amount, years]) => {
+      if (funds.some(f => f.person === "joint" && String(f.name).trim().toLowerCase() === name.toLowerCase())) return;
+      funds.push({ id: newId(), name, category: "Home Maintenance", person: "joint", started: today, amount, years, head: 0 });
+      fundsDirty = true;
+    });
+    return true;
+  }
+
+  // One time: Energy Audit and Landscaping & Trees came off the home maintenance list (removes them if they were already added)
+  function migrateHomeMaintTrim() {
+    if (settings.home_maint_trim_v1 || !funds.length) return false;
+    settings.home_maint_trim_v1 = 1;
+    const drop = new Set(["energy audit", "landscaping & trees"]);
+    for (let i = funds.length - 1; i >= 0; i--) if (funds[i].person === "joint" && funds[i].category === "Home Maintenance" && drop.has(String(funds[i].name).trim().toLowerCase())) { funds.splice(i, 1); fundsDirty = true; }
     return true;
   }
 
