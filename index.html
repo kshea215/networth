@@ -372,8 +372,11 @@ main { --page-pad: 18px; }
 .toggle-row label { color: var(--muted); font-size: 14px; font-weight: 600; }
 
 /* Chart */
-.chart-wrap { margin: 18px 0 6px; }
-.chart { width: 100%; height: 170px; display: block; overflow: visible; }
+.chart-wrap { margin: 18px 0 6px; position: relative; }
+.chart-tip { position: absolute; top: -10px; left: 0; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; pointer-events: none; box-shadow: var(--shadow); }
+.chart-tip b { color: var(--text); font-weight: 800; }
+.chart-tip[hidden] { display: none; }
+.chart { width: 100%; height: 170px; display: block; overflow: visible; touch-action: pan-y; cursor: crosshair; }
 .ranges { display: flex; gap: 6px; margin-top: 10px; }
 .ranges button {
   border: 0; background: transparent; color: var(--muted);
@@ -1345,17 +1348,54 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       const up = ys[ys.length - 1] >= ys[0];
       const col = up ? "var(--up)" : "var(--down)";
       const lx = X(xs[xs.length - 1]), ly = Y(ys[ys.length - 1]);
+      // x axis: month labels, as many as fit (calendar-aligned: every month, or every 2, 3, 4, 6, 12 months as the range grows)
+      const months = [];
+      for (let c = new Date(new Date(x0).getFullYear(), new Date(x0).getMonth() + (new Date(x0).getDate() > 1 ? 1 : 0), 1); c.getTime() <= x1; c = new Date(c.getFullYear(), c.getMonth() + 1, 1)) months.push(new Date(c));
+      let ticks = [];
+      for (const step of [1, 2, 3, 4, 6, 12, 24]) {
+        const picked = months.filter(m => step < 12 ? m.getMonth() % step === 0 : step === 12 ? m.getMonth() === 0 : m.getMonth() === 0 && m.getFullYear() % 2 === 0);
+        if (picked.every((m, i) => i === 0 || X(m.getTime()) - X(picked[i - 1].getTime()) >= 46)) { ticks = picked; break; }
+      }
+      const tickLabel = (m, i) => m.toLocaleDateString("en-US", { month: "short" }) + (m.getMonth() === 0 || i === 0 ? " ’" + String(m.getFullYear()).slice(2) : "");
+      const ticksHtml = ticks.length >= 2 ? ticks.map((m, i) => { const tx = X(m.getTime()), a = tx < 24 ? "start" : tx > W - 24 ? "end" : "middle";
+        return `<text x="${(a === "start" ? Math.max(tx, 4) : a === "end" ? Math.min(tx, W - 4) : tx).toFixed(1)}" y="${H - 4}" font-size="12" fill="var(--muted)" text-anchor="${a}">${tickLabel(m, i)}</text>`; }).join("")
+        : `<text x="4" y="${H - 4}" font-size="12" fill="var(--muted)">${shortDate(pts[0].date)}</text><text x="${W - 4}" y="${H - 4}" font-size="12" fill="var(--muted)" text-anchor="end">${shortDate(pts[pts.length - 1].date)}</text>`;
+      // y axis: the lowest and highest net worth in view, each on a faint guide line
+      const dMin = Math.min(...ys), dMax = Math.max(...ys), iMin = ys.indexOf(dMin), iMax = ys.indexOf(dMax);
+      const yLab = (v, i, above) => { const right = X(xs[i]) < W * 0.4, yy = Y(v);
+        return `<line x1="0" x2="${W}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>`
+          + `<text x="${right ? W - 4 : 4}" y="${(above ? yy - 5 : yy + 14).toFixed(1)}" font-size="12" font-weight="600" fill="var(--muted)" text-anchor="${right ? "end" : "start"}" stroke="var(--surface)" stroke-width="3" paint-order="stroke">${fmt0.format(v)}</text>`; };
+      const yHtml = dMax > dMin ? yLab(dMax, iMax, true) + yLab(dMin, iMin, false) : "";
       wrap.innerHTML = `
         <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Net worth from ${fmt0.format(ys[0])} to ${fmt0.format(ys[ys.length - 1])}">
           <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="${col}" stop-opacity=".22"/><stop offset="1" stop-color="${col}" stop-opacity="0"/>
           </linearGradient></defs>
+          ${yHtml}
           <path d="${area}" fill="url(#fill)"/>
           <path d="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
           <circle cx="${lx}" cy="${ly}" r="4.5" fill="${col}"/>
-          <text x="4" y="${H - 4}" font-size="12" fill="var(--muted)">${shortDate(pts[0].date)}</text>
-          <text x="${W - 4}" y="${H - 4}" font-size="12" fill="var(--muted)" text-anchor="end">${shortDate(pts[pts.length - 1].date)}</text>
-        </svg>${rangesHtml}`;
+          <g id="scrub" style="display:none"><line id="scrubLine" y1="${padT}" y2="${H - padB}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+            <circle id="scrubDot" r="5.5" fill="${col}" stroke="var(--surface)" stroke-width="2"/></g>
+          ${ticksHtml}
+        </svg><div class="chart-tip" id="chartTip" hidden></div>${rangesHtml}`;
+      // Hover with a mouse or drag a finger along the line to read the net worth on any date
+      const svg = wrap.querySelector("svg.chart"), tip = wrap.querySelector("#chartTip"), grp = svg.querySelector("#scrub");
+      const show = e => {
+        const r = svg.getBoundingClientRect(); if (!r.width) return;
+        const px = Math.min(Math.max(e.clientX - r.left, 0), r.width), t = x0 + (((px / r.width) * W - 4) / (W - 8)) * (x1 - x0);
+        let best = 0; xs.forEach((v, i) => { if (Math.abs(v - t) < Math.abs(xs[best] - t)) best = i; });
+        const cx = X(xs[best]), cy = Y(ys[best]);
+        grp.style.display = ""; grp.querySelector("#scrubLine").setAttribute("x1", cx); grp.querySelector("#scrubLine").setAttribute("x2", cx);
+        const dot = grp.querySelector("#scrubDot"); dot.setAttribute("cx", cx); dot.setAttribute("cy", cy);
+        tip.hidden = false;
+        tip.innerHTML = `<span>${parseISO(pts[best].date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span> <b class="num">${fmt0.format(ys[best])}</b>`;
+        const tw = tip.offsetWidth, left = Math.min(Math.max((cx / W) * r.width - tw / 2, 0), Math.max(0, r.width - tw));
+        tip.style.left = left + "px";
+      };
+      const hide = () => { grp.style.display = "none"; tip.hidden = true; };
+      svg.addEventListener("pointerdown", show); svg.addEventListener("pointermove", show);
+      svg.addEventListener("pointerleave", hide); svg.addEventListener("pointerup", hide); svg.addEventListener("pointercancel", hide);
     }
     wrap.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { range = b.dataset.r; drawChart(series()); });
     drawBars(pts);
