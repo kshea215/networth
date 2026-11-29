@@ -201,6 +201,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .gift-summary { margin: 2px 0 6px 14px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--muted); }
 .gift-summary b { color: var(--text); }
 .fund-sub { display: block; }
+.fund-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px 14px; }
+.fund-sort .chip { padding: 5px 11px; font-size: 13px; }
 .gift-occs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .gift-occ { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 700; }
 .gift-occ.on { background: rgba(48, 209, 88, 0.16); color: var(--up); }
@@ -2215,6 +2217,14 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     const elapsed = Math.round((parseDay(window.NWUI.todayISO()) - parseDay(f.started)) / 86400000);
     return Math.min(f.amount, Math.max(0, (elapsed / (f.years * 365)) * f.amount));
   };
+  const fundDue = f => { if (!f.started || !(f.years > 0)) return null; const d = parseDay(f.started); d.setDate(d.getDate() + Math.round(f.years * 365)); return d; };
+  const FUND_SORTS = [["monthly", "Monthly", -1], ["due", "Due date", 1], ["need", "Total needed", -1], ["name", "Name", 1]];   // [key, label, first direction]
+  let fundSort = { key: "monthly", dir: -1 };
+  try { const sv = JSON.parse(localStorage.getItem("wl2:fundsort") || "null"); if (sv && FUND_SORTS.some(x => x[0] === sv.key) && (sv.dir === 1 || sv.dir === -1)) fundSort = sv; } catch (e) {}
+  const sortFundRows = rows => {
+    const k = fundSort.key, v = r => k === "monthly" ? r.m : k === "need" ? r.need : k === "due" ? (r.due ? r.due.getTime() : Infinity) : String(r.name).toLowerCase();
+    return rows.sort((a, b) => { const x = v(a), y = v(b); const c = typeof x === "string" ? x.localeCompare(y) : (x === y ? 0 : x < y ? -1 : 1); return (c * fundSort.dir) || String(a.name).localeCompare(String(b.name)); });
+  };
   // Kyle's funds are paid out of the real Deferred Savings account: the balance is spread across them in proportion
   // to what the schedule says each should have (more than enough = each capped at its amount; short = each scaled down).
   // Victoria's and the joint funds just show the schedule.
@@ -2745,11 +2755,11 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     if (!hasDetail(it)) return null;
     if (it.source === "deferred" && view !== "household") {
       const list = funds.filter(f => f.person === view), st = fundStats();
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount })), add: "Add fund", summary: fundSummary(list, st, view) };
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add fund", summary: fundSummary(list, st, view) };
     }
     if (it.source === "deferred-joint" && view === "household") {
       const list = funds.filter(f => f.person === "joint"), st = fundStats();
-      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount })), add: "Add joint fund", person: "joint", summary: fundSummary(list, st, "joint") };
+      return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add joint fund", person: "joint", summary: fundSummary(list, st, "joint") };
     }
     if (it.source === "pets" && view === "kyle")
       return { type: "pet", kind: "pets", rows: pets.map(x => ({ obj: x, name: x.product, m: petMonthly(x) })), add: "Add pet expense" };
@@ -2828,7 +2838,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     }
     if (type === "fund" && row.need > 0) {                // how much of it is saved so far
       const full = row.have >= row.need - 0.005;
-      nameHtml += `<span class="b-sub fund-sub${full ? " b-pos" : ""}">${full ? "Fully funded" : `${fmt.format(row.have)} of ${fmt.format(row.need)} · ${Math.round(row.have / row.need * 100)}%`}</span>`;
+      nameHtml += `<span class="b-sub fund-sub${full ? " b-pos" : ""}">${full ? `Fully funded · ${fmt.format(row.need)}` : `${fmt.format(row.have)} of ${fmt.format(row.need)} · ${Math.round(row.have / row.need * 100)}%`}</span>`
+        + (row.due ? `<span class="b-sub fund-sub">Due ${longDate(row.due)}</span>` : "");
     }
     let html = `<div class="b-row child${open ? " open" : ""}" data-toggle="${key}" role="button" tabindex="0" aria-expanded="${open}">
       <div class="b-name${type === "gift" ? " gift-line" : ""}">${nameHtml}</div>${amtHtml}</div>`;
@@ -3025,7 +3036,8 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
           if (open) {
             if (dd.type === "gift") rows.push(`<div class="gift-summary">${giftSummaryText()}</div>`);
             if (dd.type === "fund" && dd.summary) rows.push(`<div class="gift-summary">${dd.summary}</div>`);
-            dd.rows.sort((a, b) => b.m - a.m).forEach(r => rows.push(childRow(dd.type, r)));
+            if (dd.type === "fund") rows.push(`<div class="fund-sort" role="group" aria-label="Sort funds"><span class="b-sub">Sort</span>${FUND_SORTS.map(([k, n]) => `<button class="chip" data-fsort="${k}" aria-pressed="${fundSort.key === k}">${n}${fundSort.key === k ? (fundSort.dir < 0 ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`);
+            (dd.type === "fund" ? sortFundRows(dd.rows) : dd.rows.sort((a, b) => b.m - a.m)).forEach(r => rows.push(childRow(dd.type, r)));
             rows.push(`<div class="b-row child add-row" data-add="${dd.type}" data-person="${dd.person || view}" role="button" tabindex="0"><div class="b-name">+ ${dd.add}</div></div>`);
           }
           return;
@@ -3088,6 +3100,12 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     });
     $b.querySelectorAll("[data-qsave]").forEach(btn => btn.onclick = () => quickSave(btn.dataset.qsave));
     $b.querySelectorAll("[data-csave]").forEach(btn => btn.onclick = () => childSave(btn.dataset.csave));
+    $b.querySelectorAll("[data-fsort]").forEach(btn => btn.onclick = () => {
+      const k = btn.dataset.fsort, def = FUND_SORTS.find(x => x[0] === k)[2];
+      fundSort = fundSort.key === k ? { key: k, dir: -fundSort.dir } : { key: k, dir: def };
+      try { localStorage.setItem("wl2:fundsort", JSON.stringify(fundSort)); } catch (e) {}
+      render();
+    });
     $b.querySelectorAll("[data-crestart]").forEach(btn => btn.onclick = async () => {
       const f = funds.find(x => x.id === btn.dataset.crestart.split(":")[1]);
       if (!f || !confirm(`Restart ${f.name} from today? What’s set aside for it goes back to $0.`)) return;
