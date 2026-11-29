@@ -1770,6 +1770,29 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     return exFooter(ctx, W, P, y, "As of " + d.dateLabel + (d.prevLabel ? "  ·  % change is versus " + d.prevLabel : ""));
   }
 
+  // Why the bill split is 56% / 44%: take-home pay, with Kyle's own health insurance added back
+  function exSplitCard(ctx, x, y, w, sp) {
+    const m = v => exMoney(v, Math.abs(v - Math.round(v)) > 0.004 ? 2 : 0), pc = v => (v * 100).toFixed(1) + "%";
+    const nTxt = String(Number(sp.n.toFixed(2)));
+    const cells = [["Kyle take-home", m(sp.kn)], ["+ Own insurance", m(sp.ins)], ["Victoria take-home", m(sp.vn)], ["Kyle / Victoria split", `${pc(sp.k)} / ${pc(sp.v)}`]];
+    const note = `Shared bills are split by take-home pay, not gross. Kyle’s own health insurance (${m(sp.per)} × ${nTxt} paychecks) is added back so he’s only credited for covering Victoria. `
+      + `Kyle’s share = ${m(sp.kb)} ÷ ${m(sp.total)} = ${pc(sp.k)}, Victoria’s = ${m(sp.vn)} ÷ ${m(sp.total)} = ${pc(sp.v)}.`;
+    ctx.font = `500 12px ${EXF}`;
+    const lines = [], words = note.split(" "); let cur = "";
+    words.forEach(wd => { const t = cur ? cur + " " + wd : wd; if (ctx.measureText(t).width > w - 32 && cur) { lines.push(cur); cur = wd; } else cur = t; });
+    if (cur) lines.push(cur);
+    const h = 84 + lines.length * 17 + 12;
+    exRR(ctx, x, y, w, h, 16); ctx.fillStyle = EX.card; ctx.fill();
+    exText(ctx, "HOW THE BILL SPLIT IS CALCULATED", x + 16, y + 26, `700 11px ${EXF}`, EX.muted);
+    const cw = (w - 32) / cells.length;
+    cells.forEach(([n, v], i) => {
+      exText(ctx, exFit(ctx, n, cw - 10), x + 16 + cw * i, y + 46, `500 12px ${EXF}`, EX.muted);
+      exText(ctx, v, x + 16 + cw * i, y + 68, `800 16px ${EXF}`, EX.text);
+    });
+    lines.forEach((ln, i) => exText(ctx, ln, x + 16, y + 94 + i * 17, `500 12px ${EXF}`, EX.muted));
+    return y + h;
+  }
+
   function exPaintBudget(ctx, W, d) {
     const P = 32, inner = W - P * 2;
     exHeader(ctx, W, P, "BUDGET", d.viewName);
@@ -1814,6 +1837,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       exRR(ctx, P, top, inner, end - top + 4, 18); ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1; ctx.stroke();
       y = end + 4 + 8;
     }
+    if (d.split) y = exSplitCard(ctx, P, y + 14, inner, d.split) + 10;
     return exFooter(ctx, W, P, y, exLong(todayISO()));
   }
 
@@ -2251,6 +2275,11 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   // so he's only credited for covering Victoria, not himself.
   const kyleBasis = () => settings.kyle_net + settings.kyle_own_insurance * settings.paychecks_per_month;
   const share = () => { const k = kyleBasis(), t = k + settings.victoria_net; return t > 0 ? k / t : 0.5; };
+  // The numbers behind the Kyle / Victoria split, for the explanation card and the budget images
+  const splitInfo = () => {
+    const kn = settings.kyle_net, per = settings.kyle_own_insurance, n = settings.paychecks_per_month, ins = per * n, kb = kn + ins, vn = settings.victoria_net, t = kb + vn;
+    return t > 0 ? { kn, per, n, ins, kb, vn, total: t, k: kb / t, v: vn / t } : null;
+  };
   const pct = x => (x * 100).toFixed(1) + "%";
   const SPLIT_BY_INCOME = ["mortgage/rent", "property taxes", "homeowners insurance", "hoa", "utilities (gas, electric, water)", "verizon fios"];
   const autoSplit = name => (SPLIT_BY_INCOME.includes(String(name).trim().toLowerCase()) ? "income" : "fixed");
@@ -2332,7 +2361,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
         const f = v === "household" ? 1 : v === "kyle" ? share() : 1 - share();
         const jd = funds.filter(x => x.person === "joint" && fundMonthly(x) > 0.004).map(x => ({ t: "row", name: x.name, amount: fundMonthly(x) * f })).sort((a, b) => b.amount - a.amount);
         return { view: v, viewName: VIEWS.find(x => x[0] === v)[1], takeHome: inc, budgeted, remaining: Math.round((inc - budgeted) * 100) / 100,
-          rate: inc ? sections.find(x => x.id === "savings").total / inc : 0, sections,
+          rate: inc ? sections.find(x => x.id === "savings").total / inc : 0, sections, split: splitInfo(),
           joint: { has: joint.length > 0, k: joint.reduce((t, i) => t + kyleAmt(i), 0), v: joint.reduce((t, i) => t + i.victoria, 0), rows: jrows },
           jointDeferred: { has: jd.length > 0, rows: jd, total: jd.reduce((t, r) => t + r.amount, 0),
             k: jd.reduce((t, r) => t + r.amount, 0) * (v === "household" ? share() : v === "kyle" ? 1 : 0), v: jd.reduce((t, r) => t + r.amount, 0) * (v === "household" ? 1 - share() : v === "kyle" ? 0 : 1) } };
@@ -3004,6 +3033,17 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     }
 
     const joint = live.filter(i => i.joint);
+    const sp = splitInfo(), spm = v => fmt.format(v);
+    const splitHtml = sp ? `<section class="alloc"><p class="card-title">How the bill split is calculated</p>
+        <p class="paste-note" style="margin-top:-4px">Shared bills are split by take-home pay, not gross. Kyle’s own health insurance is added back so he’s only credited for covering Victoria.</p>
+        <div class="joint-line"><span>Kyle take-home</span><span class="num">${spm(sp.kn)}</span></div>
+        <div class="joint-line"><span>+ Kyle’s own insurance (${spm(sp.per)} × ${Number(sp.n.toFixed(2))} paychecks)</span><span class="num">${spm(sp.ins)}</span></div>
+        <div class="joint-line"><span>Kyle’s basis</span><span class="num">${spm(sp.kb)}</span></div>
+        <div class="joint-line"><span>Victoria take-home</span><span class="num">${spm(sp.vn)}</span></div>
+        <div class="joint-line"><span>Total</span><span class="num">${spm(sp.total)}</span></div>
+        <div class="joint-line"><span><b>Kyle</b> ${spm(sp.kb)} ÷ ${spm(sp.total)}</span><span class="num"><b>${pct(sp.k)}</b></span></div>
+        <div class="joint-line"><span><b>Victoria</b> ${spm(sp.vn)} ÷ ${spm(sp.total)}</span><span class="num"><b>${pct(sp.v)}</b></span></div>
+        <p class="paste-note">Change take-home pay or insurance under Income.</p></section>` : "";
     let jointHtml = "";
     if (joint.length) {
       const k = joint.reduce((t, i) => t + kyleAmt(i), 0), v = joint.reduce((t, i) => t + i.victoria, 0);
@@ -3071,7 +3111,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
       <div class="col col-a">
       <p class="hero-equity">Budgeted <b class="num">${fmt.format(budgeted)}</b> · Savings rate <b class="num">${(rate * 100).toFixed(1)}%</b></p>
       <div style="height:14px"></div>
-      ${allocHtml}${payHtml}${jointHtml}
+      ${allocHtml}${payHtml}${jointHtml}${splitHtml}
       </div><div class="col col-b">
       ${window.NWUI.dateBarHtml()}
       ${SECTIONS.map(sectionHtml).join("")}
