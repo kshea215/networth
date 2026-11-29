@@ -2138,7 +2138,7 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
     retargetHold();
   }
   window.NWUI = { anchorRender, holdScroll, bindMini, changeDate, setChangeDate, dateBarHtml, bindDateBar, todayISO, openExport: (kind, v) => openExport(kind, v), nwExportData,
-    deferredBalance: () => { const a = state.accounts.find(x => !x.archived && /^deferred savings$/i.test(String(x.name).trim())); const v = a ? latestBalances()[a.id] : null; return typeof v === "number" && isFinite(v) ? v : null; },
+    deferredBalance: who => { const re = who === "joint" ? /^joint deferred( savings)?$/i : /^deferred savings$/i; const a = state.accounts.find(x => !x.archived && re.test(String(x.name).trim())); const v = a ? latestBalances()[a.id] : null; return typeof v === "number" && isFinite(v) ? v : null; },
     cardNames: () => state.accounts.filter(a => !a.archived && a.kind === "liability" && catOf(a) === "cards").map(a => a.name.replace(/\s+credit card$/i, "")) };
 
   // Shared with the Budget tab
@@ -2252,20 +2252,20 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   // Kyle's funds are paid out of the real Deferred Savings account: each shows what its schedule says it should have by now.
   // If the balance is short of the schedule total, every fund is scaled down evenly; if there's extra, it's reported as left over.
   // Victoria's and the joint funds just show the schedule.
-  function fundStats() {
-    const mine = funds.filter(f => f.person === "kyle");
+  function fundStats(who = "kyle") {
+    const mine = funds.filter(f => f.person === who);
     const fully = mine.reduce((t, f) => t + fundScheduled(f), 0);
-    const bal = window.NWUI.deferredBalance ? window.NWUI.deferredBalance() : null;
+    const bal = who !== "victoria" && window.NWUI.deferredBalance ? window.NWUI.deferredBalance(who) : null;   // Victoria's funds have no account here: schedule only
     const ratio = bal != null && fully > 0 ? Math.min(1, bal / fully) : 1;      // never above schedule: extra cash shows up as left over instead of pre-funding things
-    const have = f => Math.max(0, f.person === "kyle" ? Math.min(f.amount, fundScheduled(f) * ratio) : fundScheduled(f));
-    const saved = mine.reduce((t, f) => t + have(f), 0);
+    const have = f => Math.max(0, Math.min(f.amount, fundScheduled(f) * ratio));
     return { bal, fully, ratio, have, left: bal != null ? bal - fully : null };   // positive = surplus to move out, negative = short
   }
   function fundSummary(list, st, who) {
     const need = list.reduce((t, f) => t + f.amount, 0), got = list.reduce((t, f) => t + st.have(f), 0);
-    if (who !== "kyle") return `Funded by schedule: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
-    if (st.bal == null) return `No Deferred Savings balance on file, so each fund shows what its schedule says it should have by now: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
-    return `Deferred Savings balance <b>${fmt.format(st.bal)}</b>. Set aside <b>${fmt.format(got)}</b> of ${fmt.format(need)}. `
+    if (who === "victoria") return `Funded by schedule: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
+    const acct = who === "joint" ? "Joint Deferred" : "Deferred Savings";
+    if (st.bal == null) return `No ${acct} balance on file, so each fund shows what its schedule says it should have by now: <b>${fmt.format(got)}</b> of ${fmt.format(need)}`;
+    return `${acct} balance <b>${fmt.format(st.bal)}</b>. Set aside <b>${fmt.format(got)}</b> of ${fmt.format(need)}. `
       + `<b>${st.left >= 0 ? fmt.format(st.left) + " left over" : fmt.format(-st.left) + " short"}</b>`
       + (st.ratio < 1 ? `. Funds are at ${Math.round(st.ratio * 100)}% of schedule` : "");
   }
@@ -2783,11 +2783,11 @@ const CLIENT_ID = "ca35613d-1cc6-4ddc-b020-b85fe7f9ef63";
   function listFor(it) {
     if (!hasDetail(it)) return null;
     if (it.source === "deferred" && view !== "household") {
-      const list = funds.filter(f => f.person === view), st = fundStats();
+      const list = funds.filter(f => f.person === view), st = fundStats(view);
       return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add fund", summary: fundSummary(list, st, view) };
     }
     if (it.source === "deferred-joint" && view === "household") {
-      const list = funds.filter(f => f.person === "joint"), st = fundStats();
+      const list = funds.filter(f => f.person === "joint"), st = fundStats("joint");
       return { type: "fund", kind: "funds", rows: list.map(f => ({ obj: f, name: f.name, m: fundMonthly(f), have: st.have(f), need: f.amount, due: fundDue(f) })), add: "Add joint fund", person: "joint", summary: fundSummary(list, st, "joint") };
     }
     if (it.source === "pets" && view === "kyle")
